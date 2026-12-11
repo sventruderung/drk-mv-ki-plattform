@@ -1,0 +1,75 @@
+import json
+
+import httpx
+import respx
+
+from src.classifier import classify_persons, make_ollama_ask
+
+
+class FakeStore:
+    def __init__(self, private=()):
+        self.private = set(private)
+        self.public_saved, self.private_saved = [], []
+
+    async def is_known_private(self, term):
+        return term in self.private
+
+    async def remember_private(self, term):
+        self.private_saved.append(term)
+
+    async def remember_public(self, term):
+        self.public_saved.append(term)
+
+
+async def test_known_private_skips_llm():
+    asked = []
+
+    async def ask(items):
+        asked.append(items)
+        return {}
+
+    store = FakeStore(private={"jana wiesenthal"})
+    assert await classify_persons({"jana wiesenthal": "ctx"}, store, ask) == set()
+    assert asked == []
+
+
+async def test_llm_result_is_remembered():
+    async def ask(items):
+        return {"brahms": True, "kevin strauß": False}
+
+    store = FakeStore()
+    public = await classify_persons({"brahms": "c1", "kevin strauß": "c2"}, store, ask)
+    assert public == {"brahms"}
+    assert store.public_saved == ["brahms"]
+    assert store.private_saved == ["kevin strauß"]
+
+
+async def test_llm_error_means_private_and_nothing_stored():
+    async def ask(items):
+        raise httpx.ReadTimeout("zu langsam")
+
+    store = FakeStore()
+    assert await classify_persons({"goethe": "c"}, store, ask) == set()
+    assert store.public_saved == [] and store.private_saved == []
+
+
+async def test_missing_name_in_llm_answer_is_private():
+    async def ask(items):
+        return {}
+
+    store = FakeStore()
+    assert await classify_persons({"x y": "c"}, store, ask) == set()
+    assert store.private_saved == ["x y"]
+
+
+@respx.mock
+async def test_ollama_ask_parses_json_and_sets_think_false():
+    route = respx.post("http://ollama:11434/api/chat").mock(
+        return_value=httpx.Response(200, json={"message": {"content": json.dumps(
+            {"personen": [{"name": "Brahms", "oeffentlich": True}]})}})
+    )
+    ask = make_ollama_ask("http://ollama:11434", "qwen3:30b-a3b-instruct-2507-q4_K_M")
+    assert await ask([("brahms", "Brahms' 4. Sinfonie")]) == {"brahms": True}
+    sent = json.loads(route.calls[0].request.content)
+    assert sent["think"] is False and sent["stream"] is False
+    assert sent["options"]["temperature"] == 0
