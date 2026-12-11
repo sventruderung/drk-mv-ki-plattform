@@ -31,7 +31,8 @@ _SCHEMA = {
     "required": ["oeffentlich"],
 }
 
-_BUDGET_S = 5.0
+_BUDGET_S = 5.0  # Gesamtbudget je classify_persons-Aufruf
+_MAX_PARALLEL = 4
 
 
 def _norm(name: str) -> str:
@@ -82,12 +83,23 @@ async def classify_persons(
     if not unknown:
         return set()
     terms = list(unknown)
+    sem = asyncio.Semaphore(_MAX_PARALLEL)
 
     async def one(term: str) -> dict[str, bool]:
-        return await asyncio.wait_for(
-            ask_llm([(originals.get(term, term), unknown[term])]), timeout=_BUDGET_S)
+        async with sem:
+            return await ask_llm([(originals.get(term, term), unknown[term])])
 
-    results = await asyncio.gather(*(one(t) for t in terms), return_exceptions=True)
+    tasks = [asyncio.ensure_future(one(t)) for t in terms]
+    # Gesamtbudget für den ganzen Aufruf; was bis dahin nicht entschieden ist → privat
+    _, pending = await asyncio.wait(tasks, timeout=_BUDGET_S)
+    for t in pending:
+        t.cancel()
+    if pending:
+        await asyncio.gather(*pending, return_exceptions=True)
+    results = [
+        (t.exception() or t.result()) if not t.cancelled() else TimeoutError()
+        for t in tasks
+    ]
     failed = sum(isinstance(r, BaseException) for r in results)
     if failed:
         logger.warning("privacy.classify_failed", names=failed, total=len(terms))

@@ -16,9 +16,19 @@ from .testset import CASES
 ALL = set(CATEGORIES)
 
 
-def overlap(a: str, b: str) -> bool:
-    a, b = a.lower(), b.lower()
-    return a in b or b in a
+def overlap(found: str, term: str) -> bool:
+    """Fund und Soll-Begriff überlappen um mindestens die Hälfte der Länge des Soll-Begriffs."""
+    f, t = found.lower(), term.lower()
+    if t in f or f in t:
+        common = min(len(f), len(t))
+    else:
+        common = max((k for k in range(1, min(len(f), len(t)) + 1)
+                      if any(f[i:i + k] in t for i in range(len(f) - k + 1))), default=0)
+    return common * 2 >= len(t)
+
+
+def is_hit(found: list[tuple[str, str]], term: str, cat: str) -> bool:
+    return any(c == cat and overlap(f, term) for f, c in found)
 
 
 def main() -> int:
@@ -30,9 +40,9 @@ def main() -> int:
         text = case["text"]
         spans = merge_spans(find_patterns(text, ALL) + det.detect(text, ALL))
         found = [(text[s.start:s.end], s.category) for s in spans]
-        for term, cat in case["soll"]:
+        for term, cat in dict.fromkeys(case["soll"]):
             total += 1
-            if any(overlap(f, term) for f, _ in found):
+            if is_hit(found, term, cat):
                 hits += 1
             else:
                 missed.append(f"{case['name']}: {term} ({cat})")

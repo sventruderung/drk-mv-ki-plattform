@@ -26,9 +26,9 @@ CASES = [
     {
         "name": "ankuendigung",
         "text": "Die Neubrandenburger Philharmonie spielt Brahms' 4. Sinfonie und das Violinkonzert von "
-                "Felix Mendelssohn Bartholdy. Am Pult steht Generalmusikdirektor Sebastian Tewinkel, "
+                "Felix Mendelssohn Bartholdy. Am Pult steht Generalmusikdirektor Matthias Brandvold, "
                 "Solistin ist die Geigerin Yuki Hartmann-Sato.",
-        "soll": [("Sebastian Tewinkel", "PERSON"), ("Yuki Hartmann-Sato", "PERSON")],
+        "soll": [("Matthias Brandvold", "PERSON"), ("Yuki Hartmann-Sato", "PERSON")],
         "oeffentlich": ["Brahms", "Felix Mendelssohn Bartholdy"],
     },
     {

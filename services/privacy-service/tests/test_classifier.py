@@ -149,3 +149,26 @@ async def test_original_spelling_goes_to_llm_and_allowlist():
     assert public == {"brahms"}
     assert seen == [[("Brahms", "ctx")]]
     assert store.public_saved == ["Brahms"]
+
+
+async def test_parallelism_is_capped_and_budget_is_overall(monkeypatch):
+    monkeypatch.setattr("src.classifier._BUDGET_S", 0.3)
+    running = peak = 0
+
+    async def ask(items):
+        nonlocal running, peak
+        running += 1
+        peak = max(peak, running)
+        try:
+            await asyncio.sleep(0.2)
+            return {items[0][0]: True}
+        finally:
+            running -= 1
+
+    store = FakeStore()
+    names = {f"p{i}": "c" for i in range(8)}
+    public = await classify_persons(names, store, ask)
+    assert peak <= 4
+    # 4 passen in 0,2 s, die zweite Welle ist nach 0,4 s nicht mehr im 0,3-s-Budget
+    assert public == {"p0", "p1", "p2", "p3"}
+    assert store.private_saved == []

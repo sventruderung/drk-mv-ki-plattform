@@ -39,6 +39,10 @@ def split_chunks(text: str, size: int = 1200) -> list[tuple[int, str]]:
     return parts
 
 
+# Fester Commit des Modells (Lieferkette: kein stilles Update beim Neubau)
+MODEL_REVISION = "1fcf13e85f4eef5394e1fcd406cf2ca9ea82351d"
+
+
 class GlinerDetector:
     def __init__(self, model_name: str, threshold: float = 0.4, chunk_chars: int = 1200,
                  model=None):
@@ -53,7 +57,8 @@ class GlinerDetector:
         from gliner import GLiNER
 
         self.device = "cuda" if torch.cuda.is_available() else "cpu"
-        self._model = GLiNER.from_pretrained(self.model_name).to(self.device)
+        model = GLiNER.from_pretrained(self.model_name, revision=MODEL_REVISION)
+        self._model = model.to(self.device)
         # Aufwärmen, damit die erste echte Anfrage nicht die Initialisierung bezahlt
         self._predict(["Aufwärmen mit Max Mustermann."], ["person"])
 
