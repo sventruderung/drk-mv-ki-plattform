@@ -97,7 +97,7 @@ def main() -> None:
     print("✅ Mit Keycloak verbunden.\n")
 
     # --- Eingaben ---
-    raw_name = input("Name des Kreisverbands (z.B. Bad Doberan): ").strip()
+    raw_name = input("Kurzname der Organisation (z.B. TOG): ").strip()
     # Normalisieren: Kleinbuchstaben, Umlaute, Leerzeichen -> Bindestrich
     kv_name = raw_name.lower()
     for old, new in (("ä", "ae"), ("ö", "oe"), ("ü", "ue"), ("ß", "ss")):

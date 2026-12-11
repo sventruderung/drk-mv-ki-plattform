@@ -1,7 +1,7 @@
 {
   "realm": "drk-kv",
   "enabled": true,
-  "displayName": "kv-brain",
+  "displayName": "TOG KI",
   "loginTheme": "kv-brain",
   "registrationAllowed": false,
   "loginWithEmailAllowed": true,
@@ -11,32 +11,89 @@
   "accessTokenLifespan": 28800,
   "roles": {
     "realm": [
-      { "name": "kv-admin", "description": "Administrator: Nutzer- und Rechteverwaltung" },
-      { "name": "alle", "description": "ACL-Gruppe: Alle Mitarbeitenden (Standard)" },
-      { "name": "gf", "description": "ACL-Gruppe: GF" },
-      { "name": "verwaltung", "description": "ACL-Gruppe: Verwaltung" },
-      { "name": "datenschutz", "description": "ACL-Gruppe: Datenschutz" },
-      { "name": "esf-brb", "description": "ACL-Gruppe: ESF BRB" },
-      { "name": "panel", "description": "ACL-Gruppe: Panel" },
-      { "name": "rehapro", "description": "ACL-Gruppe: Rehapro" },
-      { "name": "my-turn", "description": "ACL-Gruppe: my turn" },
-      { "name": "content-editor", "description": "Darf Social-Media-Entwürfe erstellen und bearbeiten" },
-      { "name": "content-approver", "description": "Darf Entwürfe freigeben/ablehnen (nicht eigene)" }
+      {
+        "name": "kv-admin",
+        "description": "Administrator: Nutzer- und Rechteverwaltung"
+      },
+      {
+        "name": "alle",
+        "description": "ACL-Gruppe: Alle Mitarbeitenden (Standard)"
+      },
+      {
+        "name": "gf",
+        "description": "ACL-Gruppe: Intendanz / Geschäftsführung"
+      },
+      {
+        "name": "verwaltung",
+        "description": "ACL-Gruppe: Verwaltung"
+      },
+      {
+        "name": "personal",
+        "description": "ACL-Gruppe: Personal"
+      },
+      {
+        "name": "kbb",
+        "description": "ACL-Gruppe: KBB / Disposition"
+      },
+      {
+        "name": "oea",
+        "description": "ACL-Gruppe: Öffentlichkeitsarbeit / Marketing"
+      },
+      {
+        "name": "musiktheater",
+        "description": "ACL-Gruppe: Musiktheater"
+      },
+      {
+        "name": "schauspiel",
+        "description": "ACL-Gruppe: Schauspiel"
+      },
+      {
+        "name": "ballett",
+        "description": "ACL-Gruppe: Ballett"
+      },
+      {
+        "name": "philharmonie",
+        "description": "ACL-Gruppe: Philharmonie"
+      },
+      {
+        "name": "technik",
+        "description": "ACL-Gruppe: Technik / Werkstätten"
+      },
+      {
+        "name": "datenschutz",
+        "description": "ACL-Gruppe: Datenschutz"
+      },
+      {
+        "name": "content-editor",
+        "description": "Darf Social-Media-Entwürfe erstellen und bearbeiten"
+      },
+      {
+        "name": "content-approver",
+        "description": "Darf Entwürfe freigeben/ablehnen (nicht eigene)"
+      }
     ]
   },
-  "defaultRoles": ["alle"],
+  "defaultRoles": [
+    "alle"
+  ],
   "clients": [
     {
       "clientId": "drk-admin-ui",
-      "name": "DRK Verwaltungs-UI (Browser)",
+      "name": "TOG KI Verwaltungs-UI (Browser)",
       "enabled": true,
       "protocol": "openid-connect",
       "publicClient": true,
       "standardFlowEnabled": true,
       "directAccessGrantsEnabled": false,
-      "attributes": { "pkce.code.challenge.method": "S256" },
-      "redirectUris": ["http://localhost:8000/admin/*"],
-      "webOrigins": ["+"],
+      "attributes": {
+        "pkce.code.challenge.method": "S256"
+      },
+      "redirectUris": [
+        "http://localhost:8000/admin/*"
+      ],
+      "webOrigins": [
+        "+"
+      ],
       "protocolMappers": [
         {
           "name": "tenant-id",
@@ -76,7 +133,7 @@
     },
     {
       "clientId": "drk-platform",
-      "name": "DRK KI-Plattform",
+      "name": "TOG KI-Plattform",
       "enabled": true,
       "protocol": "openid-connect",
       "publicClient": false,
@@ -84,8 +141,13 @@
       "standardFlowEnabled": true,
       "directAccessGrantsEnabled": true,
       "serviceAccountsEnabled": true,
-      "redirectUris": ["http://localhost:3000/*", "http://localhost:8000/*"],
-      "webOrigins": ["+"],
+      "redirectUris": [
+        "http://localhost:3000/*",
+        "http://localhost:8000/*"
+      ],
+      "webOrigins": [
+        "+"
+      ],
       "protocolMappers": [
         {
           "name": "tenant-id",
@@ -123,5 +185,10 @@
         }
       ]
     }
-  ]
+  ],
+  "internationalizationEnabled": true,
+  "supportedLocales": [
+    "de"
+  ],
+  "defaultLocale": "de"
 }
