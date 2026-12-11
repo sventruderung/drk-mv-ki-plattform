@@ -6,7 +6,8 @@ services:
 
   caddy:
     restart: unless-stopped
-    image: caddy:2-alpine
+    # Versionen bewusst gepinnt (Lehre aus Söstra 12/2026) — Updates gezielt einspielen
+    image: caddy:2.11.9-alpine
     ports:
       - "80:80"
       - "443:443"
@@ -22,7 +23,9 @@ services:
 
   postgres:
     restart: unless-stopped
-    image: pgvector/pgvector:pg16
+    # Feste Debian-Basis (bookworm): ein Wechsel der glibc erzwingt sonst
+    # REINDEX + REFRESH COLLATION VERSION (Söstra-Update 12/2026)
+    image: pgvector/pgvector:0.8.1-pg16-bookworm
     environment:
       POSTGRES_DB: ${POSTGRES_DB}
       POSTGRES_USER: ${POSTGRES_USER}
@@ -33,14 +36,15 @@ services:
     ports:
       - "5432:5432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER}"]
+      # -d nötig: ohne loggt Postgres alle 10 s 'database "<user>" does not exist'
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
       interval: 10s
       timeout: 5s
       retries: 5
 
   keycloak:
     restart: unless-stopped
-    image: quay.io/keycloak/keycloak:24.0
+    image: quay.io/keycloak/keycloak:24.0.5
     command: start-dev --import-realm
     environment:
       KC_DB: postgres
@@ -72,10 +76,12 @@ services:
 
   ollama:
     restart: unless-stopped
-    image: ollama/ollama:latest
+    image: ollama/ollama:0.40.21
     environment:
       # Modell dauerhaft im Speicher halten — Neuladen kostet sonst ~10 s TTFT
       OLLAMA_KEEP_ALIVE: "-1"
+      # Kontext begrenzen (GB10: Stabilität + Speicher), Standard 64k
+      OLLAMA_CONTEXT_LENGTH: ${OLLAMA_CONTEXT_LENGTH:-65536}
       # Höchstens 2 Modelle gleichzeitig geladen = EIN großes Sprachmodell +
       # das kleine Embedding-Modell. Verhindert, dass mehrere große LLMs den
       # (unified) Speicher füllen und Modelle auf die CPU ausweichen (langsam).
@@ -85,6 +91,15 @@ services:
       - ollama_data:/root/.ollama
     ports:
       - "11434:11434"
+    # GPU-Geraete explizit durchreichen: ohne diese Eintraege verliert der Container
+    # bei einem "systemctl daemon-reload" (z. B. durch apt-Updates) den GPU-Zugriff
+    # und Ollama faellt unbemerkt auf CPU zurueck (NVIDIA Container Toolkit + systemd-cgroups).
+    devices:
+      - /dev/nvidia0:/dev/nvidia0
+      - /dev/nvidiactl:/dev/nvidiactl
+      - /dev/nvidia-uvm:/dev/nvidia-uvm
+      - /dev/nvidia-uvm-tools:/dev/nvidia-uvm-tools
+      - /dev/nvidia-modeset:/dev/nvidia-modeset
     # COMPLIANCE: Kein externes Netz-Routing — Modelle bleiben lokal
     # DGX Spark: GPU-Zugriff fürs GB10 (NVIDIA Container Toolkit vorinstalliert)
     deploy:
@@ -97,7 +112,9 @@ services:
 
   minio:
     restart: unless-stopped
-    image: minio/minio:latest
+    # Per Digest gepinnt (RELEASE.2025-09-07T16-13-09Z): MinIO veröffentlicht
+    # keine versionierten Community-Images mehr auf Docker Hub
+    image: minio/minio@sha256:14cea493d9a34af32f524e538b8346cf79f3321eff8e708c1e2960462bd8936e
     command: server /data --console-address ":9001"
     environment:
       MINIO_ROOT_USER: ${MINIO_ACCESS_KEY}
@@ -115,7 +132,7 @@ services:
 
   open-webui:
     restart: unless-stopped
-    image: ghcr.io/open-webui/open-webui:main
+    image: ghcr.io/open-webui/open-webui:v0.14.0
     environment:
       # Open WebUI spricht direkt mit Ollama; Auth via Keycloak (OIDC)
       OLLAMA_BASE_URL: http://ollama:11434
@@ -151,7 +168,7 @@ services:
       # Modell-Sichtbarkeit steuert unsere Plattform (Gateway/Keycloak) —
       # Open WebUIs eigene Modell-Zugriffskontrolle deshalb aus
       BYPASS_MODEL_ACCESS_CONTROL: "true"
-      # Nur DRK Login anzeigen — lokales E-Mail/Passwort-Formular ausblenden
+      # Nur den Plattform-Login (Keycloak) anzeigen — lokales E-Mail/Passwort-Formular ausblenden
       # (das technische Admin-Konto meldet sich via API an, setup_openwebui.py)
       ENABLE_LOGIN_FORM: "false"
       # Automatische Folgefragen-Vorschläge aus — das Task-Modell kennt die

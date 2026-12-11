@@ -116,7 +116,7 @@ def main() -> None:
     compose("restart", SERVICE)
 
     print("\n=== Fertig. Die Pipes erscheinen jetzt in der Modellauswahl. ===")
-    print("Hinweis: Nutzer müssen über 'DRK Login' (Keycloak) angemeldet sein,")
+    print("Hinweis: Nutzer müssen über den Plattform-Login (Keycloak) angemeldet sein,")
     print("damit die Wissensbasis und das Dokumentensystem funktionieren.")
 
 
