@@ -178,6 +178,16 @@ async def admin_overview(request: Request):
     }
 
 
+async def _raise_not_open(conn, suggestion_id: UUID) -> None:
+    """Kein offener Vorschlag: 409 wenn bereits bearbeitet, sonst 404."""
+    exists = await conn.fetchval(
+        "SELECT 1 FROM privacy_suggestions WHERE id = $1", suggestion_id
+    )
+    if exists:
+        raise HTTPException(status_code=409, detail="Vorschlag ist bereits bearbeitet.")
+    raise HTTPException(status_code=404, detail="Vorschlag nicht gefunden.")
+
+
 @router.post("/suggestions/{suggestion_id}/approve")
 async def approve_suggestion(suggestion_id: UUID, request: Request):
     require_kv_admin(request)
@@ -185,17 +195,21 @@ async def approve_suggestion(suggestion_id: UUID, request: Request):
         async with conn.transaction():
             row = await conn.fetchrow(
                 "UPDATE privacy_suggestions SET status = 'freigegeben', updated_at = now() "
-                "WHERE id = $1 RETURNING term, term_norm, category",
+                "WHERE id = $1 AND status = 'offen' RETURNING term, term_norm, category",
                 suggestion_id,
             )
             if row is None:
-                raise HTTPException(status_code=404, detail="Vorschlag nicht gefunden.")
+                await _raise_not_open(conn, suggestion_id)
             await conn.execute(
                 """
                 INSERT INTO privacy_allowlist
                     (term, term_norm, category, source, status, created_by)
                 VALUES ($1, $2, $3, 'suggestion', 'aktiv', $4)
-                ON CONFLICT (term_norm) DO UPDATE SET status = 'aktiv', source = 'suggestion'
+                ON CONFLICT (term_norm) DO UPDATE
+                SET category = EXCLUDED.category,
+                    status = 'aktiv',
+                    source = CASE WHEN privacy_allowlist.source = 'admin'
+                                  THEN 'admin' ELSE 'suggestion' END
                 """,
                 row["term"], row["term_norm"], row["category"], request.state.user_id or "",
             )
@@ -212,11 +226,11 @@ async def reject_suggestion(suggestion_id: UUID, request: Request):
     async with plain_connection() as conn:
         row = await conn.fetchrow(
             "UPDATE privacy_suggestions SET status = 'abgelehnt', updated_at = now() "
-            "WHERE id = $1 RETURNING id",
+            "WHERE id = $1 AND status = 'offen' RETURNING id",
             suggestion_id,
         )
-    if row is None:
-        raise HTTPException(status_code=404, detail="Vorschlag nicht gefunden.")
+        if row is None:
+            await _raise_not_open(conn, suggestion_id)
     # Kein Begriff im Audit: ein abgelehnter Vorschlag kann ein echter Personenname sein
     await _audit(request, "privacy.allowlist", str(suggestion_id), "Vorschlag abgelehnt")
     return {"id": str(suggestion_id), "status": "abgelehnt"}
