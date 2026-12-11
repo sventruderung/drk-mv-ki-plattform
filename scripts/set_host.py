@@ -8,6 +8,8 @@ Zieht ALLE Stellen nach, die sonst auf die alte Adresse zeigen:
 
 Idempotent: Läuft die IP schon korrekt, passiert nichts (kein Neustart).
 Dadurch gefahrlos automatisch beim Boot / bei IP-Wechsel ausführbar.
+Der Automatik-Lauf (--auto) tut nichts, sobald ein HTTPS-Hostname eingerichtet
+ist (KEYCLOAK_PUBLIC_URL beginnt mit https://).
 
 Manuell:
     python3 scripts/set_host.py               # IP automatisch erkennen
@@ -209,6 +211,12 @@ def main():
     auto = "--auto" in sys.argv
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     https = "--https" in sys.argv
+    # Automatik (Boot/IP-Wechsel) nur im IP-Betrieb: Ist ein HTTPS-Hostname
+    # eingerichtet, hängt nichts an der IP — sonst würde jeder Neustart den
+    # Login wieder auf http://<IP>:8080 zurückstellen.
+    if auto and not args and env().get("KEYCLOAK_PUBLIC_URL", "").startswith("https://"):
+        print("✓ HTTPS-Hostname eingerichtet — IP-Abgleich nicht nötig.")
+        return
     host = args[0] if args else detect_ip()
     reconcile(host, https, auto)
 
