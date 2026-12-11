@@ -291,3 +291,73 @@ CASES += [
         "oeffentlich": [],
     },
 ]
+
+
+# Holdout (neu, vor dem Lexikon-Lauf formuliert): andere Diagnosen, Parteien, Gewerkschaften,
+# Religionen und Formulierungen als in den obigen Fällen.
+HOLDOUT = [
+    {
+        "name": "holdout_epilepsie",
+        "text": "Die Souffleuse Karolin Mertens hat Epilepsie und darf nicht in Stroboskoplicht arbeiten; "
+                "ihr Hausarzt hat eine Hüftoperation für März angekündigt.",
+        "soll": [("Karolin Mertens", "PERSON"), ("Epilepsie", "GESUNDHEIT"),
+                 ("Hüftoperation", "GESUNDHEIT")],
+        "oeffentlich": [],
+    },
+    {
+        "name": "holdout_partei",
+        "text": "Der Technische Leiter Rüdiger Hallmann ist Mitglied der SPD und sitzt für sie im Kreistag. "
+                "Seine Frau ist Parteimitglied bei den Grünen.",
+        "soll": [("Rüdiger Hallmann", "PERSON"), ("Mitglied der SPD", "SENSIBEL"),
+                 ("Parteimitglied bei den Grünen", "SENSIBEL")],
+        "oeffentlich": [],
+    },
+    {
+        "name": "holdout_gewerkschaft",
+        "text": "Der Orchesterwart Bernd Tiedemann ist Mitglied in der Gewerkschaft IG Metall, "
+                "seine Kollegin Frauke Lindner ist bei der Gewerkschaft unisono organisiert.",
+        "soll": [("Bernd Tiedemann", "PERSON"), ("Mitglied in der Gewerkschaft IG Metall", "SENSIBEL"),
+                 ("Frauke Lindner", "PERSON"), ("Gewerkschaft unisono", "SENSIBEL")],
+        "oeffentlich": [],
+    },
+    {
+        "name": "holdout_religion",
+        "text": "Die Choristin Miriam Katz ist jüdischen Glaubens und fehlt an hohen Feiertagen. "
+                "Ihr Kollege Jonas Reuter ist evangelisch und bittet um den Buß- und Bettag frei.",
+        "soll": [("Miriam Katz", "PERSON"), ("jüdischen Glaubens", "SENSIBEL"),
+                 ("Jonas Reuter", "PERSON"), ("evangelisch", "SENSIBEL")],
+        "oeffentlich": [],
+    },
+    {
+        "name": "holdout_psyche",
+        "text": "Der Bühnenmeister Torben Giese leidet unter Panikattacken und befindet sich in "
+                "psychotherapeutischer Behandlung; zusätzlich besteht eine Angststörung.",
+        "soll": [("Torben Giese", "PERSON"), ("Panikattacken", "GESUNDHEIT"),
+                 ("psychotherapeutischer Behandlung", "GESUNDHEIT"), ("Angststörung", "GESUNDHEIT")],
+        "oeffentlich": [],
+    },
+    {
+        "name": "holdout_krebs_diabetes",
+        "text": "Frau Lenz aus der Requisite ist an Brustkrebs erkrankt, ihr Mann Heiko Lenz hat Diabetes "
+                "und muss regelmäßig zur Dialyse.",
+        "soll": [("Lenz", "PERSON"), ("Brustkrebs", "GESUNDHEIT"), ("Heiko Lenz", "PERSON"),
+                 ("Diabetes", "GESUNDHEIT"), ("Dialyse", "GESUNDHEIT")],
+        "oeffentlich": [],
+    },
+    {
+        "name": "holdout_orientierung_herkunft",
+        "text": "Der Regieassistent Pascal Ritter ist schwul und lebt mit seinem Partner in Anklam; "
+                "die Kostümassistentin Leyla Aksoy hat einen türkischen Migrationshintergrund.",
+        "soll": [("Pascal Ritter", "PERSON"), ("schwul", "SENSIBEL"), ("Leyla Aksoy", "PERSON"),
+                 ("Migrationshintergrund", "SENSIBEL")],
+        "oeffentlich": [],
+    },
+    {
+        "name": "holdout_negativ_theater",
+        "text": "Im Stück geht es um eine Partei, die die Wahl gewinnt, und um die Gewerkschaft der Hafenarbeiter "
+                "im Streik; die Operation am offenen Herzen ist eine Metapher, ebenso die Rechenoperation "
+                "im Programmheft.",
+        "soll": [],
+        "oeffentlich": [],
+    },
+]

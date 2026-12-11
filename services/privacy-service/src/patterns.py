@@ -3,6 +3,7 @@ Straße + Hausnummer, Geburtsdatum mit Kontext)."""
 
 import re
 
+from .sensitive import find_sensitive
 from .spans import Span, union_spans
 
 _EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}")
@@ -63,5 +64,6 @@ def find_patterns(text: str, categories: set[str]) -> list[Span]:
         spans += _spans(_STREET, text, "ADRESSE")
     if "DATUM" in categories:
         spans += _spans(_BIRTH, text, "DATUM")
+    spans += find_sensitive(text, categories)
     # Überlappungen der Muster untereinander auflösen (z. B. IBAN-Ziffern als Telefon)
     return union_spans(spans)

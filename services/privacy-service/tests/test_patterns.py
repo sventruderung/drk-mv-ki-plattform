@@ -70,3 +70,53 @@ def test_overlapping_pattern_spans_are_unified_not_dropped():
 
     merged = union_spans([Span(0, 10, "TELEFON", "pattern"), Span(6, 20, "KENNUNG", "pattern")])
     assert [(s.start, s.end) for s in merged] == [(0, 20)]
+
+
+def _cats(text, cat):
+    return [t for t, c in found(text) if c == cat]
+
+
+def test_gesundheit_positive():
+    cases = {
+        "Er hat eine Schwerbehinderung (GdB 50).": ["Schwerbehinderung", "GdB 50"],
+        "Sie macht eine Chemotherapie.": ["Chemotherapie"],
+        "Wegen der Operation am Knie fehlt er.": ["Operation am Knie"],
+        "Nach der Hüftoperation folgt die Reha.": ["Hüftoperation", "Reha"],
+        "Er ist seit Montag krankgeschrieben.": ["krankgeschrieben"],
+        "Sie leidet an Burnout-Diagnose und Depressionen.": ["Burnout-Diagnose", "Depressionen"],
+        "Er ist an Krebs erkrankt.": ["an Krebs"],
+        "Die Schwangerschaft wird gemeldet.": ["Schwangerschaft"],
+    }
+    for text, expected in cases.items():
+        assert _cats(text, "GESUNDHEIT") == expected, text
+
+
+def test_sensibel_positive():
+    cases = {
+        "Er ist praktizierender Muslim.": ["praktizierender Muslim"],
+        "Sie ist Mitglied der Partei Die Linke.": ["Mitglied der Partei Die Linke"],
+        "Er ist Mitglied der CDU.": ["Mitglied der CDU"],
+        "Sie ist in der Gewerkschaft GEW organisiert.": ["Gewerkschaft GEW"],
+        "Er ist Mitglied der Gewerkschaft ver.di.": ["Mitglied der Gewerkschaft ver.di"],
+        "Er ist homosexuell.": ["homosexuell"],
+        "Sie ist katholisch und hat Kirchenaustritt erwogen.": ["katholisch", "Kirchenaustritt"],
+    }
+    for text, expected in cases.items():
+        assert _cats(text, "SENSIBEL") == expected, text
+
+
+def test_sensitive_negatives():
+    for text in [
+        "Die Rechenoperation im Programmheft ist falsch.",
+        "Die Kurve im Bühnenbild ist zu eng.",
+        "Das Gewerkschaftshaus am Markt ist saniert.",
+        "Im Stück gewinnt eine Partei die Wahl.",
+        "Die Operation am offenen Herzen ist nur eine Metapher.",
+        "Herr Krebs vom Kartenservice ruft zurück.",
+        "Die Gewerkschaft der Hafenarbeiter streikt im Stück.",
+    ]:
+        assert [c for _, c in found(text) if c in ("GESUNDHEIT", "SENSIBEL")] == [], text
+
+
+def test_sensitive_respects_category_filter():
+    assert found("Er ist homosexuell.", {"PERSON"}) == []
