@@ -11,7 +11,7 @@ from src.detector import GlinerDetector
 from src.patterns import find_patterns
 from src.spans import CATEGORIES, merge_spans
 
-from .testset import CASES
+from .testset import CASES, HOLDOUT
 
 ALL = set(CATEGORIES)
 
@@ -35,15 +35,19 @@ def main() -> int:
     det = GlinerDetector("urchade/gliner_multi_pii-v1", 0.4, 1200)
     det.load()
     hits = total = fp = 0
+    grp = {"alt": [0, 0], "holdout": [0, 0]}
     missed, fps = [], []
-    for case in CASES:
+    for case in [*CASES, *HOLDOUT]:
+        g = grp["holdout" if case in HOLDOUT else "alt"]
         text = case["text"]
         spans = merge_spans(find_patterns(text, ALL) + det.detect(text, ALL))
         found = [(text[s.start:s.end], s.category) for s in spans]
         for term, cat in dict.fromkeys(case["soll"]):
             total += 1
+            g[1] += 1
             if is_hit(found, term, cat):
                 hits += 1
+                g[0] += 1
             else:
                 missed.append(f"{case['name']}: {term} ({cat})")
         for f, cat in found:
@@ -52,13 +56,15 @@ def main() -> int:
                 fp += 1
                 fps.append(f"{case['name']}: {f} -> {cat}")
     recall = hits / total
-    base = " ".join(c["text"] for c in CASES)
+    base = " ".join(c["text"] for c in [*CASES, *HOLDOUT])
     doc = (base + " ") * (60_000 // len(base) + 1)
     t = time.perf_counter()
     merge_spans(find_patterns(doc[:60_000], ALL) + det.detect(doc[:60_000], ALL))
     secs = time.perf_counter() - t
     print(f"Gerät: {det.device}")
     print(f"Erkennung: {hits}/{total} = {recall:.1%}")
+    for name, (h, n) in grp.items():
+        print(f"  Erkennung {name}: {h}/{n} = {h / max(n, 1):.1%}")
     print(f"Fehltreffer: {fp}")
     for m in missed:
         print("  verpasst:", m)
