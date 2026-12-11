@@ -44,6 +44,9 @@ async def chat(body: ChatRequest, request: Request) -> StreamingResponse:
                     "tenant_id": tenant_id,
                     "conversation_id": body.conversation_id,
                     "model": body.model,
+                    # Für die Fehltreffer-Meldung: der privacy-service bindet das
+                    # Meldungs-Token an diesen Nutzer (Keycloak-sub)
+                    "user_id": request.state.user_id,
                 },
                 headers={"X-Tenant-ID": tenant_id},
             ) as resp:
