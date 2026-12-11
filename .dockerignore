@@ -1,4 +1,7 @@
-.git
+# .git ausschließen, aber HEAD für die Branch-Anzeige im Admin-UI
+# (api-gateway/Dockerfile: COPY .git/HEAD) durchlassen
+.git/*
+!.git/HEAD
 .env
 .env.*
 !.env.example
