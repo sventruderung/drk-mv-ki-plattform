@@ -1,9 +1,11 @@
 """Einstufung gefundener Personen: öffentlich (historisch/allgemein bekannt) oder privat.
 
 Reihenfolge: Gedächtnis „privat“ (HMAC) → lokales LLM → Ergebnis merken.
-Fehler oder fehlende Antwort ⇒ privat (es wird ersetzt).
+Jeder Name wird einzeln angefragt (Batching verfälscht die Einstufung).
+Fehler/Timeout/ungültige Antwort ⇒ privat (es wird ersetzt), nichts gemerkt.
 """
 
+import asyncio
 import json
 from collections.abc import Awaitable, Callable
 
@@ -25,31 +27,31 @@ _SYSTEM = (
 
 _SCHEMA = {
     "type": "object",
-    "properties": {
-        "personen": {
-            "type": "array",
-            "items": {
-                "type": "object",
-                "properties": {"name": {"type": "string"}, "oeffentlich": {"type": "boolean"}},
-                "required": ["name", "oeffentlich"],
-            },
-        }
-    },
-    "required": ["personen"],
+    "properties": {"oeffentlich": {"type": "boolean"}},
+    "required": ["oeffentlich"],
 }
 
+_BUDGET_S = 5.0
 
-def make_ollama_ask(base_url: str, model: str, timeout: float = 5.0) -> AskLlm:
+
+def _norm(name: str) -> str:
+    return " ".join(name.split()).lower()
+
+
+def make_ollama_ask(base_url: str, model: str, timeout: float = _BUDGET_S) -> AskLlm:
+    """Fragt je Aufruf genau EINEN Namen (Liste mit einem Eintrag); Fehler → Exception."""
+
     async def ask(items: list[tuple[str, str]]) -> dict[str, bool]:
+        (name, context), = items
         payload = {
             "model": model,
             "stream": False,
             "format": _SCHEMA,
             "options": {"temperature": 0},
             "messages": [
-                {"role": "system", "content": _SYSTEM},
+                {"role": "system", "content": _SYSTEM + " Beurteile nur diesen einen Namen."},
                 {"role": "user", "content": json.dumps(
-                    [{"name": n, "kontext": c} for n, c in items], ensure_ascii=False)},
+                    {"name": name, "kontext": context}, ensure_ascii=False)},
             ],
         }
         if "qwen3" in model.lower():
@@ -58,10 +60,10 @@ def make_ollama_ask(base_url: str, model: str, timeout: float = 5.0) -> AskLlm:
             resp = await client.post(f"{base_url}/api/chat", json=payload)
             resp.raise_for_status()
         data = json.loads(resp.json()["message"]["content"])
-        return {
-            " ".join(e["name"].split()).lower(): bool(e["oeffentlich"])
-            for e in data.get("personen", [])
-        }
+        verdict = data["oeffentlich"]
+        if not isinstance(verdict, bool):
+            raise ValueError("oeffentlich ist kein Boolean")
+        return {_norm(name): verdict}
 
     return ask
 
@@ -79,14 +81,21 @@ async def classify_persons(
             unknown[term] = ctx
     if not unknown:
         return set()
-    try:
-        verdicts = await ask_llm([(originals.get(t, t), c) for t, c in unknown.items()])
-    except Exception as e:  # Timeout, HTTP-, JSON-Fehler → alles privat, nichts merken
-        logger.warning("privacy.classify_failed", error=type(e).__name__, names=len(unknown))
-        return set()
+    terms = list(unknown)
+
+    async def one(term: str) -> dict[str, bool]:
+        return await asyncio.wait_for(
+            ask_llm([(originals.get(term, term), unknown[term])]), timeout=_BUDGET_S)
+
+    results = await asyncio.gather(*(one(t) for t in terms), return_exceptions=True)
+    failed = sum(isinstance(r, BaseException) for r in results)
+    if failed:
+        logger.warning("privacy.classify_failed", names=failed, total=len(terms))
     public: set[str] = set()
-    for term in unknown:
-        if verdicts.get(term, False):
+    for term, res in zip(terms, results, strict=True):
+        if isinstance(res, BaseException):  # Fehler/Timeout → privat, nichts merken
+            continue
+        if res.get(term, False):
             public.add(term)
             await store.remember_public(originals.get(term, term))
         else:
