@@ -13,3 +13,5 @@ class Settings(BaseSettings):
     postgres_password: str = ""
     # DGX Spark (128 GB Unified Memory): Qwen3 32B Q4 ≈ 20 GB, TTFT < 0,5 s
     ollama_default_model: str = "qwen3:32b"
+    # Pseudonymisierung vor externen Modellen (nur im Docker-Netz erreichbar)
+    privacy_service_url: str = "http://privacy-service:8010"
