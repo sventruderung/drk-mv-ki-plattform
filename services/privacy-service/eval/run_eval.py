@@ -1,0 +1,64 @@
+"""Erkennungsqualität und Laufzeit auf dem GX10 messen (Abnahmekriterien Spec Abschnitt 9).
+
+Aufruf im Image:  python -m eval.run_eval
+Exit-Code 0 nur, wenn Erkennung ≥ 95 % und 60.000 Zeichen < 3 s.
+"""
+
+import sys
+import time
+
+from src.detector import GlinerDetector
+from src.patterns import find_patterns
+from src.spans import CATEGORIES, merge_spans
+
+from .testset import CASES
+
+ALL = set(CATEGORIES)
+
+
+def overlap(a: str, b: str) -> bool:
+    a, b = a.lower(), b.lower()
+    return a in b or b in a
+
+
+def main() -> int:
+    det = GlinerDetector("urchade/gliner_multi_pii-v1", 0.4, 1200)
+    det.load()
+    hits = total = fp = 0
+    missed, fps = [], []
+    for case in CASES:
+        text = case["text"]
+        spans = merge_spans(find_patterns(text, ALL) + det.detect(text, ALL))
+        found = [(text[s.start:s.end], s.category) for s in spans]
+        for term, cat in case["soll"]:
+            total += 1
+            if any(overlap(f, term) for f, _ in found):
+                hits += 1
+            else:
+                missed.append(f"{case['name']}: {term} ({cat})")
+        for f, cat in found:
+            if not any(overlap(f, t) for t, _ in case["soll"]) and not any(
+                    overlap(f, p) for p in case["oeffentlich"]):
+                fp += 1
+                fps.append(f"{case['name']}: {f} -> {cat}")
+    recall = hits / total
+    base = " ".join(c["text"] for c in CASES)
+    doc = (base + " ") * (60_000 // len(base) + 1)
+    t = time.perf_counter()
+    merge_spans(find_patterns(doc[:60_000], ALL) + det.detect(doc[:60_000], ALL))
+    secs = time.perf_counter() - t
+    print(f"Gerät: {det.device}")
+    print(f"Erkennung: {hits}/{total} = {recall:.1%}")
+    print(f"Fehltreffer: {fp}")
+    for m in missed:
+        print("  verpasst:", m)
+    for f in fps:
+        print("  fehltreffer:", f)
+    print(f"60.000 Zeichen: {secs:.2f} s")
+    ok = recall >= 0.95 and secs < 3.0
+    print("ABNAHME:", "OK" if ok else "NICHT ERFÜLLT")
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
