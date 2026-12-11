@@ -11,7 +11,7 @@ from .config import Settings
 from . import db
 from .middleware.auth import JWTMiddleware
 from .api.v1.routes import (
-    audit, chat, elo, health, kbs, ldap_routes, models, rag, settings_routes,
+    audit, chat, elo, health, kbs, ldap_routes, models, privacy, rag, settings_routes,
     system, users,
 )
 
@@ -68,6 +68,7 @@ app.include_router(users.router, prefix="/api/v1")
 app.include_router(system.router, prefix="/api/v1")
 app.include_router(models.router, prefix="/api/v1")
 app.include_router(kbs.router, prefix="/api/v1")
+app.include_router(privacy.router, prefix="/api/v1")
 
 
 def _build_date() -> str:
