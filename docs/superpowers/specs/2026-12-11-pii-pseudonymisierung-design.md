@@ -160,7 +160,7 @@ Verpasst: „Schwerbehinderung“. Die Testtexte sind selbst erstellt; die Abnah
 - **Einstellungen:** Filter an/aus (aus = externe Modelle gesperrt), Kategorien an/aus, Größengrenze (Standard 200.000 Zeichen).
 - **Statistik:** je Monat Anzahl externer Anfragen, davon mit Funden, Funde je Kategorie, Fehltreffer-Meldungen.
 
-### Tabellen (neue Migration nach Muster `infra/postgres/init/06_models.sql`, alle mit `tenant_id`)
+### Tabellen (neue Migration nach Muster `infra/postgres/init/06_models.sql`; global wie `ai_models` und `system_settings`, da eine Installation genau einen Mandanten bedient)
 
 | Tabelle | Spalten (Kern) | Personenbezug |
 |---|---|---|
