@@ -1974,7 +1974,7 @@ async function decideSuggestion(id, action) {
       ? "Begriff freigegeben – er wird künftig nicht mehr ersetzt."
       : "Vorschlag abgelehnt.");
     loadPrivacy(); loadAudit();
-  } catch (e) { msg(e.message, true); }
+  } catch (e) { msg(e.message, true); loadPrivacy(); }
 }
 
 async function addAllow() {
