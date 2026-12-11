@@ -109,7 +109,9 @@ class Store:
             return
         async with self._pool.acquire() as conn:
             async with conn.transaction():
-                await conn.execute("DELETE FROM privacy_allowlist WHERE source = 'learned'")
+                await conn.execute(
+                    "DELETE FROM privacy_allowlist WHERE source = 'learned' AND status = 'aktiv'"
+                )
                 await conn.execute("DELETE FROM privacy_private_hashes")
                 await conn.execute(
                     "INSERT INTO system_settings (key, value, updated_at, updated_by) "

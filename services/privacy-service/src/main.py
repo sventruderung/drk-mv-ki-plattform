@@ -9,11 +9,11 @@ from contextlib import asynccontextmanager
 
 import asyncpg
 from drk_shared.logging import configure_logging, get_logger
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
-from . import service
+from . import pseudonymize, service
 from .classifier import make_ollama_ask
 from .config import Settings
 from .detector import GlinerDetector
@@ -58,7 +58,7 @@ app.state.ready = False
 
 class PseudoRequest(BaseModel):
     text: str
-    user_id: str = ""
+    user_id: str = Field(pattern=r"\S")
     tenant_id: str = ""
 
 
@@ -77,13 +77,17 @@ async def pseudonymize_endpoint(body: PseudoRequest):
         return await service.process(body.text, body.user_id, app.state.deps)
     except service.Disabled:
         return JSONResponse(status_code=503, content={"detail": "disabled"})
+    except pseudonymize.PseudonymizationError:
+        # fail-closed: der Aufrufer sendet nichts an externe Anbieter
+        logger.error("privacy.safety_check_failed")
+        return JSONResponse(status_code=500, content={"detail": "safety_check_failed"})
     except service.TooLarge as e:
         return JSONResponse(status_code=413,
                             content={"detail": "too_large", "max_chars": e.max_chars})
 
 
 @app.get("/report/{token}")
-async def report(token: str, user_id: str):
+async def report(token: str, user_id: str = Query(pattern=r"\S")):
     items = app.state.deps.reports.get(token, user_id)
     if items is None:
         raise HTTPException(status_code=404, detail="Meldung abgelaufen oder unbekannt.")

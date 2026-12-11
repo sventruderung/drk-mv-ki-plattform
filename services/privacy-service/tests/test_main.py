@@ -49,3 +49,16 @@ async def test_not_ready(client):
     assert r.status_code == 503 and r.json() == {"detail": "not_ready"}
     app.state.ready = True
     assert (await client.get("/health")).json() == {"status": "ok"}
+
+
+async def test_empty_user_id_is_rejected(client):
+    r = await client.post("/pseudonymize", json={"text": "x", "user_id": "", "tenant_id": "t"})
+    assert r.status_code == 422
+    r = await client.post("/pseudonymize", json={"text": "x", "tenant_id": "t"})
+    assert r.status_code == 422
+    r = await client.post("/pseudonymize", json={"text": "x", "user_id": "  ", "tenant_id": "t"})
+    assert r.status_code == 422
+    r = await client.get("/report/abc", params={"user_id": "  "})
+    assert r.status_code == 422
+    r = await client.get("/report/abc", params={"user_id": ""})
+    assert r.status_code == 422

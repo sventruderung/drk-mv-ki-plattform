@@ -98,3 +98,29 @@ async def test_disabled_and_too_large():
     with pytest.raises(TooLarge) as e:
         await process("x" * 1001, "u1", deps(FakeStore(max_chars=1000), []))
     assert e.value.max_chars == 1000
+
+
+async def test_original_spelling_is_stored_for_public_person():
+    store = FakeStore()
+    saved = []
+
+    async def remember_public(term):
+        saved.append(term)
+
+    store.remember_public = remember_public
+    await process("Johannes  Brahms schrieb", "u1",
+                  deps(store, ["Johannes  Brahms"], {"johannes brahms": True}))
+    assert saved == ["Johannes Brahms"]
+
+
+async def test_partly_overlapping_detected_spans_leave_no_cleartext():
+    class Overlap:
+        def detect(self, text, categories):
+            return [Span(0, 10, "PERSON", "ner"), Span(6, 24, "PERSON", "ner")]
+
+    store = FakeStore()
+    d = deps(store, [])
+    d.detector = Overlap()
+    r = await process("Maria Anna Schmidt-Lange kam.", "u1", d)
+    assert "Maria" not in r["text"] and "Schmidt" not in r["text"]
+    assert r["text"] == "[PERSON_1] kam."
