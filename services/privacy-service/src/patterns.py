@@ -9,7 +9,9 @@ from .spans import Span, union_spans
 # Linear: Lookbehind verhindert Start mitten im Lokalteil, Quantoren sind begrenzt
 # (RFC 5321: Lokalteil <= 64, Label <= 63).
 _EMAIL = re.compile(
-    r"(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]{1,64}@"
+    # Lokalteil mit Unicode-Buchstaben (\w), sonst bleibt z. B. "mü" von
+    # "müller@…" stehen. Lookbehind verhindert Start mitten im Lauf → linear.
+    r"(?<![\w.%+-])[\w.%+-]{1,64}@"
     r"[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63}){0,8}\.[A-Za-z]{2,24}"
 )
 _IBAN = re.compile(r"\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){3,7}(?: ?[A-Z0-9]{1,3})?\b")

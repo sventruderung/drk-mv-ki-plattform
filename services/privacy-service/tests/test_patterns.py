@@ -18,6 +18,11 @@ def test_email():
     ]
 
 
+@pytest.mark.parametrize("addr", ["müller@example.org", "jürgen.weiß@firma.de"])
+def test_email_with_umlauts_in_local_part(addr):
+    assert found(f"Bitte an {addr} schreiben") == [(addr, "EMAIL")]
+
+
 def test_valid_iban_with_spaces():
     assert found("IBAN: DE89 3704 0044 0532 0130 00 bitte") == [
         ("DE89 3704 0044 0532 0130 00", "IBAN")
@@ -167,6 +172,8 @@ _ADVERSARIAL = {
     "a.": "a." * (_N // 2),
     "mixed": "a.-%+_a" * (_N // 7),
     "a@": "a@" * (_N // 2),
+    "ü": "ü" * _N,
+    "ü@": "ü@" * (_N // 2),
     "a@a.": "a@a." * (_N // 4),
     "a@a-": "a@" + "a-" * (_N // 2),
     "digits": "1" * _N,
