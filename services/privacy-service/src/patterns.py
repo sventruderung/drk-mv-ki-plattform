@@ -3,7 +3,7 @@ Straße + Hausnummer, Geburtsdatum mit Kontext)."""
 
 import re
 
-from .spans import Span, merge_spans
+from .spans import Span, union_spans
 
 _EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}")
 _IBAN = re.compile(r"\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){3,7}(?: ?[A-Z0-9]{1,3})?\b")
@@ -64,4 +64,4 @@ def find_patterns(text: str, categories: set[str]) -> list[Span]:
     if "DATUM" in categories:
         spans += _spans(_BIRTH, text, "DATUM")
     # Überlappungen der Muster untereinander auflösen (z. B. IBAN-Ziffern als Telefon)
-    return merge_spans(spans)
+    return union_spans(spans)

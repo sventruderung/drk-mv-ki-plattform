@@ -30,3 +30,27 @@ def merge_spans(spans: list[Span]) -> list[Span]:
         if all(s.end <= c.start or s.start >= c.end for c in chosen):
             chosen.append(s)
     return sorted(chosen, key=lambda s: s.start)
+
+
+def union_spans(spans: list[Span]) -> list[Span]:
+    """Überlappende Spans zu einem umfassenden Span vereinigen (Kategorie des
+    längsten, bei Gleichstand ranghöchsten Teils)."""
+    out: list[Span] = []
+    cluster: list[Span] = []
+    end = -1
+
+    def flush():
+        if cluster:
+            best = min(cluster, key=lambda x: (-(x.end - x.start), _SOURCE_RANK.get(x.source, 9)))
+            out.append(Span(min(x.start for x in cluster), max(x.end for x in cluster),
+                            best.category, best.source))
+
+    for sp in sorted(spans, key=lambda x: (x.start, -x.end)):
+        if cluster and sp.start < end:
+            cluster.append(sp)
+            end = max(end, sp.end)
+        else:
+            flush()
+            cluster, end = [sp], sp.end
+    flush()
+    return out

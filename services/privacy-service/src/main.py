@@ -58,7 +58,7 @@ app.state.ready = False
 
 class PseudoRequest(BaseModel):
     text: str
-    user_id: str = Field(min_length=1)
+    user_id: str = Field(pattern=r"\S")
     tenant_id: str = ""
 
 
@@ -87,7 +87,7 @@ async def pseudonymize_endpoint(body: PseudoRequest):
 
 
 @app.get("/report/{token}")
-async def report(token: str, user_id: str = Query(min_length=1)):
+async def report(token: str, user_id: str = Query(pattern=r"\S")):
     items = app.state.deps.reports.get(token, user_id)
     if items is None:
         raise HTTPException(status_code=404, detail="Meldung abgelaufen oder unbekannt.")

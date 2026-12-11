@@ -10,7 +10,7 @@ from .classifier import classify_persons
 from .patterns import find_patterns
 from .pseudonymize import pseudonymize
 from .reports import ReportStore
-from .spans import merge_spans
+from .spans import union_spans
 
 logger = get_logger(__name__)
 _CONTEXT = 100
@@ -50,7 +50,7 @@ async def process(text: str, user_id: str, deps: Deps) -> dict:
     t0 = time.perf_counter()
     spans = find_patterns(text, set(cfg.categories))
     spans += await asyncio.to_thread(deps.detector.detect, text, set(cfg.categories))
-    spans = merge_spans(spans)
+    spans = union_spans(spans)
 
     active, revoked = await deps.store.load_allowlist()
     candidates: dict[str, str] = {}

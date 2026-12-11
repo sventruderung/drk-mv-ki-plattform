@@ -63,3 +63,10 @@ def test_categories_filter():
 def test_no_false_positive_in_technical_text():
     text = "48 Scheinwerfer, zwei Verfolger, Abnahme 2023 im Großen Haus"
     assert found(text) == []
+
+
+def test_overlapping_pattern_spans_are_unified_not_dropped():
+    from src.spans import Span, union_spans
+
+    merged = union_spans([Span(0, 10, "TELEFON", "pattern"), Span(6, 20, "KENNUNG", "pattern")])
+    assert [(s.start, s.end) for s in merged] == [(0, 20)]

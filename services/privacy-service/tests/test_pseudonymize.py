@@ -101,7 +101,7 @@ def test_unused_placeholders_are_dropped_from_mapping_and_findings():
 def test_safety_check_raises_if_original_survives(monkeypatch):
     import src.pseudonymize as mod
 
-    monkeypatch.setattr(mod, "_union_spans", lambda spans: spans[:0] + spans[:1])
+    monkeypatch.setattr(mod, "union_spans", lambda spans: spans[:0] + spans[:1])
     text = "Anna Berg und Anna Berg"
     # zweites Vorkommen wird nicht ersetzt → Fail-closed
     import pytest
@@ -113,3 +113,11 @@ def test_repeat_is_whitespace_tolerant():
     text = "Kevin Strauß kommt. Kevin  Strauß\nsagt ab."
     r = pseudonymize(text, [span_of(text, "Kevin Strauß", "PERSON")], never)
     assert r.text == "[PERSON_1] kommt. [PERSON_1]\nsagt ab."
+
+
+def test_genitive_forms_are_replaced():
+    text = "Anna kommt. Annas Tasche und Anna's Hut und Anna’s Schal."
+    r = pseudonymize(text, [span_of(text, "Anna", "PERSON")], never)
+    assert "Anna" not in r.text
+    assert r.text == "[PERSON_1] kommt. [PERSON_1] Tasche und [PERSON_1] Hut und [PERSON_1] Schal."
+    assert list(r.mapping) == ["[PERSON_1]"]

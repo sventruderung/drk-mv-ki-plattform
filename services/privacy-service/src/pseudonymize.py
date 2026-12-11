@@ -10,7 +10,7 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from .spans import Span
+from .spans import Span, union_spans
 
 
 @dataclass
@@ -31,34 +31,19 @@ def _norm(term: str) -> str:
 def _term_regex(term: str) -> re.Pattern:
     # whitespace-tolerant: beliebige Leerraum-Folgen zwischen den Wörtern
     body = r"\s+".join(re.escape(t) for t in term.split())
-    return re.compile(r"(?<!\w)" + body + r"(?!\w)", re.IGNORECASE)
+    # optionaler Genitiv-Anhang (s, 's, ’s) wird mit ersetzt
+    return re.compile(r"(?<!\w)" + body + r"(?:['’]?s)?(?!\w)", re.IGNORECASE)
 
 
-_RANK = {"pattern": 0, "ner": 1, "repeat": 2}
-
-
-def _union_spans(spans: list[Span]) -> list[Span]:
-    """Überlappende Spans zu einem umfassenden Span vereinigen (Kategorie des
-    längsten, bei Gleichstand ranghöchsten Teils)."""
-    out: list[Span] = []
-    cluster: list[Span] = []
-    end = -1
-
-    def flush():
-        if cluster:
-            best = min(cluster, key=lambda x: (-(x.end - x.start), _RANK.get(x.source, 9)))
-            out.append(Span(min(x.start for x in cluster), max(x.end for x in cluster),
-                            best.category, best.source))
-
-    for sp in sorted(spans, key=lambda x: (x.start, -x.end)):
-        if cluster and sp.start < end:
-            cluster.append(sp)
-            end = max(end, sp.end)
-        else:
-            flush()
-            cluster, end = [sp], sp.end
-    flush()
-    return out
+def _resolve_key(keys: dict, category: str, covered: str) -> tuple[str, str]:
+    """Schlüssel für einen Text; ein Genitiv-Anhang führt zum Schlüssel des Grundworts."""
+    n = _norm(covered)
+    if (category, n) in keys:
+        return (category, n)
+    for suffix in ("’s", "'s", "s"):
+        if n.endswith(suffix) and (category, n[: -len(suffix)]) in keys:
+            return (category, n[: -len(suffix)])
+    return (category, n)
 
 
 def pseudonymize(
@@ -112,10 +97,10 @@ def pseudonymize(
         for (category, _), term in originals.items():
             repeats += [Span(m.start(), m.end(), category, "repeat")
                         for m in _term_regex(term).finditer(text)]
-        final = _union_spans(keep + repeats)
+        final = union_spans(keep + repeats)
         new_key = False
         for s in final:
-            key = (s.category, _norm(text[s.start:s.end]))
+            key = _resolve_key(keys, s.category, text[s.start:s.end])
             if key not in keys:
                 keys[key] = new_placeholder(s.category, text[s.start:s.end])
                 originals[key] = text[s.start:s.end]
@@ -125,7 +110,8 @@ def pseudonymize(
 
     out = text
     for s in reversed(final):
-        out = out[:s.start] + keys[(s.category, _norm(text[s.start:s.end]))] + out[s.end:]
+        key = _resolve_key(keys, s.category, text[s.start:s.end])
+        out = out[:s.start] + keys[key] + out[s.end:]
 
     # Fail-closed: kein Original darf im Ergebnis stehen bleiben
     for term in originals.values():

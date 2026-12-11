@@ -56,5 +56,9 @@ async def test_empty_user_id_is_rejected(client):
     assert r.status_code == 422
     r = await client.post("/pseudonymize", json={"text": "x", "tenant_id": "t"})
     assert r.status_code == 422
+    r = await client.post("/pseudonymize", json={"text": "x", "user_id": "  ", "tenant_id": "t"})
+    assert r.status_code == 422
+    r = await client.get("/report/abc", params={"user_id": "  "})
+    assert r.status_code == 422
     r = await client.get("/report/abc", params={"user_id": ""})
     assert r.status_code == 422
