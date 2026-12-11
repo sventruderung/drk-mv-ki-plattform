@@ -1,0 +1,47 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "privacy-service"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.111",
+    "uvicorn[standard]>=0.30",
+    "httpx>=0.27",
+    "asyncpg>=0.29",
+    "pydantic-settings>=2.3",
+    "structlog>=24.2",
+    "drk-shared",
+]
+
+[project.optional-dependencies]
+# Nur im Image (GPU, aarch64/CUDA 13) — lokale Tests brauchen das nicht.
+# torch wird im Dockerfile separat aus dem CUDA-Index installiert.
+ml = [
+    "gliner==0.2.30",
+    "transformers==5.22.2",
+    "sentencepiece==0.2.3",
+    "protobuf==7.37.0",
+    "tiktoken==0.14.0",
+]
+dev = [
+    "pytest>=8.2",
+    "pytest-asyncio>=0.23",
+    "respx>=0.21",
+    "ruff>=0.4",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
