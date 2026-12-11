@@ -23,3 +23,40 @@ def test_hmac_normalizes_and_hides_name():
     assert a == name_hmac(key, "jana wiesenthal")
     assert "jana" not in a.lower() and len(a) == 64
     assert a != name_hmac(b"x" * 32, "jana wiesenthal")
+
+
+async def test_check_model_keeps_revoked_entries():
+    from src.store import Store
+
+    executed = []
+
+    class Conn:
+        async def execute(self, sql, *args):
+            executed.append(sql)
+
+        def transaction(self):
+            class T:
+                async def __aenter__(s):
+                    return s
+
+                async def __aexit__(s, *a):
+                    return False
+            return T()
+
+    class Acquire:
+        async def __aenter__(self):
+            return Conn()
+
+        async def __aexit__(self, *a):
+            return False
+
+    class Pool:
+        async def fetchrow(self, sql, *args):
+            return {"value": "altes-modell"}
+
+        def acquire(self):
+            return Acquire()
+
+    await Store(Pool(), b"k" * 32).check_model("neues-modell")
+    delete = next(q for q in executed if "privacy_allowlist" in q)
+    assert "status = 'aktiv'" in delete and "learned" in delete

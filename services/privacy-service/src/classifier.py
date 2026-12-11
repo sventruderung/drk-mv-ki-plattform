@@ -66,7 +66,13 @@ def make_ollama_ask(base_url: str, model: str, timeout: float = 5.0) -> AskLlm:
     return ask
 
 
-async def classify_persons(candidates: dict[str, str], store, ask_llm: AskLlm) -> set[str]:
+async def classify_persons(
+    candidates: dict[str, str], store, ask_llm: AskLlm,
+    originals: dict[str, str] | None = None,
+) -> set[str]:
+    """candidates: Normalform → Kontext; originals: Normalform → Originalschreibweise
+    (für LLM-Anfrage und Freigabeliste; Schlüssel/HMAC bleiben normalisiert)."""
+    originals = originals or {}
     unknown: dict[str, str] = {}
     for term, ctx in candidates.items():
         if not await store.is_known_private(term):
@@ -74,7 +80,7 @@ async def classify_persons(candidates: dict[str, str], store, ask_llm: AskLlm) -
     if not unknown:
         return set()
     try:
-        verdicts = await ask_llm(list(unknown.items()))
+        verdicts = await ask_llm([(originals.get(t, t), c) for t, c in unknown.items()])
     except Exception as e:  # Timeout, HTTP-, JSON-Fehler → alles privat, nichts merken
         logger.warning("privacy.classify_failed", error=type(e).__name__, names=len(unknown))
         return set()
@@ -82,7 +88,7 @@ async def classify_persons(candidates: dict[str, str], store, ask_llm: AskLlm) -
     for term in unknown:
         if verdicts.get(term, False):
             public.add(term)
-            await store.remember_public(term)
+            await store.remember_public(originals.get(term, term))
         else:
             await store.remember_private(term)
     return public

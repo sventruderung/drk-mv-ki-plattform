@@ -10,7 +10,7 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from .spans import Span, merge_spans
+from .spans import Span
 
 
 @dataclass
@@ -20,8 +20,45 @@ class PseudoResult:
     findings: list[dict] = field(default_factory=list)
 
 
+class PseudonymizationError(Exception):
+    """Sicherheitsprüfung fehlgeschlagen → Anfrage muss scheitern (fail-closed)."""
+
+
 def _norm(term: str) -> str:
     return " ".join(term.split()).lower()
+
+
+def _term_regex(term: str) -> re.Pattern:
+    # whitespace-tolerant: beliebige Leerraum-Folgen zwischen den Wörtern
+    body = r"\s+".join(re.escape(t) for t in term.split())
+    return re.compile(r"(?<!\w)" + body + r"(?!\w)", re.IGNORECASE)
+
+
+_RANK = {"pattern": 0, "ner": 1, "repeat": 2}
+
+
+def _union_spans(spans: list[Span]) -> list[Span]:
+    """Überlappende Spans zu einem umfassenden Span vereinigen (Kategorie des
+    längsten, bei Gleichstand ranghöchsten Teils)."""
+    out: list[Span] = []
+    cluster: list[Span] = []
+    end = -1
+
+    def flush():
+        if cluster:
+            best = min(cluster, key=lambda x: (-(x.end - x.start), _RANK.get(x.source, 9)))
+            out.append(Span(min(x.start for x in cluster), max(x.end for x in cluster),
+                            best.category, best.source))
+
+    for sp in sorted(spans, key=lambda x: (x.start, -x.end)):
+        if cluster and sp.start < end:
+            cluster.append(sp)
+            end = max(end, sp.end)
+        else:
+            flush()
+            cluster, end = [sp], sp.end
+    flush()
+    return out
 
 
 def pseudonymize(
@@ -67,18 +104,37 @@ def pseudonymize(
         keys[key] = match or new_placeholder("PERSON", term)
         originals[key] = term
 
-    # Wiederholungen aller ersetzten Begriffe finden
-    repeats: list[Span] = []
-    for (category, _), term in originals.items():
-        rx = re.compile(r"(?<!\w)" + re.escape(term) + r"(?!\w)", re.IGNORECASE)
-        repeats += [Span(m.start(), m.end(), category, "repeat") for m in rx.finditer(text)]
+    # Wiederholungen aller ersetzten Begriffe finden; überlappende Funde werden zu einem
+    # umfassenden Fund vereinigt (nie verwerfen → kein Klartext-Rest). Der umfassende Text
+    # kann ein neuer Begriff sein, dessen Wiederholungen wieder gesucht werden müssen.
+    while True:
+        repeats: list[Span] = []
+        for (category, _), term in originals.items():
+            repeats += [Span(m.start(), m.end(), category, "repeat")
+                        for m in _term_regex(term).finditer(text)]
+        final = _union_spans(keep + repeats)
+        new_key = False
+        for s in final:
+            key = (s.category, _norm(text[s.start:s.end]))
+            if key not in keys:
+                keys[key] = new_placeholder(s.category, text[s.start:s.end])
+                originals[key] = text[s.start:s.end]
+                new_key = True
+        if not new_key:
+            break
 
-    final = merge_spans(keep + repeats)
     out = text
     for s in reversed(final):
-        ph = keys.get((s.category, _norm(text[s.start:s.end])))
-        if ph is None:  # z. B. erlaubter Begriff, der in keep nicht vorkam
-            continue
-        out = out[:s.start] + ph + out[s.end:]
+        out = out[:s.start] + keys[(s.category, _norm(text[s.start:s.end]))] + out[s.end:]
+
+    # Fail-closed: kein Original darf im Ergebnis stehen bleiben
+    for term in originals.values():
+        if _term_regex(term).search(out):
+            raise PseudonymizationError("Original nach Ersetzung noch im Text")
+
+    # Nur Platzhalter, die im Ergebnis vorkommen, in Zuordnung und Funde übernehmen
+    used = {ph for ph in result.mapping if ph in out}
+    result.mapping = {ph: v for ph, v in result.mapping.items() if ph in used}
+    result.findings = [f for f in result.findings if f["placeholder"] in used]
     result.text = out
     return result

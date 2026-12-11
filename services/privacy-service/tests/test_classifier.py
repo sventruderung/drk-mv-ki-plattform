@@ -73,3 +73,17 @@ async def test_ollama_ask_parses_json_and_sets_think_false():
     sent = json.loads(route.calls[0].request.content)
     assert sent["think"] is False and sent["stream"] is False
     assert sent["options"]["temperature"] == 0
+
+
+async def test_original_spelling_goes_to_llm_and_allowlist():
+    seen = []
+
+    async def ask(items):
+        seen.append(items)
+        return {"brahms": True}
+
+    store = FakeStore()
+    public = await classify_persons({"brahms": "ctx"}, store, ask, {"brahms": "Brahms"})
+    assert public == {"brahms"}
+    assert seen == [[("Brahms", "ctx")]]
+    assert store.public_saved == ["Brahms"]

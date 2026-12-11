@@ -69,3 +69,47 @@ def test_no_spans_returns_text_unchanged():
     r = pseudonymize("Lichtaufbau im Großen Haus", [], never)
     assert r.text == "Lichtaufbau im Großen Haus"
     assert r.mapping == {} and r.findings == []
+
+
+def test_partly_overlapping_detected_and_repeat_span_leaves_no_cleartext():
+    text = "Anna Schmidt-Lange kam. Dann ging Maria Anna Schmidt-Lange."
+    spans = [span_of(text, "Anna Schmidt-Lange", "PERSON"),
+             span_of(text, "Maria Anna", "PERSON")]
+    r = pseudonymize(text, merge_spans(spans), never)
+    assert "Maria" not in r.text and "Schmidt" not in r.text
+    for ph in r.mapping:
+        assert ph in r.text
+    assert [f["placeholder"] for f in r.findings] == list(r.mapping)
+
+
+def test_two_partly_overlapping_repeats_are_unified():
+    text = "Ab Cd und Cd Ef, dann Ab Cd Ef."
+    spans = [span_of(text, "Ab Cd", "PERSON"), span_of(text, "Cd Ef", "PERSON")]
+    r = pseudonymize(text, spans, never)
+    assert "Ab" not in r.text and "Ef" not in r.text and "Cd" not in r.text
+    assert set(r.mapping) == {ph for ph in r.mapping if ph in r.text}
+
+
+def test_unused_placeholders_are_dropped_from_mapping_and_findings():
+    text = "Anna Schmidt-Lange kam. Dann ging Maria Anna Schmidt-Lange."
+    spans = [span_of(text, "Anna Schmidt-Lange", "PERSON"),
+             span_of(text, "Maria Anna", "PERSON")]
+    r = pseudonymize(text, merge_spans(spans), never)
+    assert all(f["placeholder"] in r.text for f in r.findings)
+
+
+def test_safety_check_raises_if_original_survives(monkeypatch):
+    import src.pseudonymize as mod
+
+    monkeypatch.setattr(mod, "_union_spans", lambda spans: spans[:0] + spans[:1])
+    text = "Anna Berg und Anna Berg"
+    # zweites Vorkommen wird nicht ersetzt → Fail-closed
+    import pytest
+    with pytest.raises(mod.PseudonymizationError):
+        pseudonymize(text, [span_of(text, "Anna Berg", "PERSON")], never)
+
+
+def test_repeat_is_whitespace_tolerant():
+    text = "Kevin Strauß kommt. Kevin  Strauß\nsagt ab."
+    r = pseudonymize(text, [span_of(text, "Kevin Strauß", "PERSON")], never)
+    assert r.text == "[PERSON_1] kommt. [PERSON_1]\nsagt ab."

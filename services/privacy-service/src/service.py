@@ -54,6 +54,7 @@ async def process(text: str, user_id: str, deps: Deps) -> dict:
 
     active, revoked = await deps.store.load_allowlist()
     candidates: dict[str, str] = {}
+    originals: dict[str, str] = {}
     for s in spans:
         if s.category != "PERSON":
             continue
@@ -61,7 +62,8 @@ async def process(text: str, user_id: str, deps: Deps) -> dict:
         if term in active or term in revoked or term in candidates:
             continue
         candidates[term] = text[max(0, s.start - _CONTEXT): s.end + _CONTEXT]
-    public = await classify_persons(candidates, deps.store, deps.ask_llm)
+        originals[term] = " ".join(text[s.start:s.end].split())
+    public = await classify_persons(candidates, deps.store, deps.ask_llm, originals)
 
     def is_allowed(term: str, category: str) -> bool:
         n = _norm(term)

@@ -98,3 +98,16 @@ async def test_disabled_and_too_large():
     with pytest.raises(TooLarge) as e:
         await process("x" * 1001, "u1", deps(FakeStore(max_chars=1000), []))
     assert e.value.max_chars == 1000
+
+
+async def test_original_spelling_is_stored_for_public_person():
+    store = FakeStore()
+    saved = []
+
+    async def remember_public(term):
+        saved.append(term)
+
+    store.remember_public = remember_public
+    await process("Johannes  Brahms schrieb", "u1",
+                  deps(store, ["Johannes  Brahms"], {"johannes brahms": True}))
+    assert saved == ["Johannes Brahms"]
