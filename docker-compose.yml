@@ -174,6 +174,11 @@ services:
       # Automatische Folgefragen-Vorschläge aus — das Task-Modell kennt die
       # ELO-/Rechnungslogik nicht und erzeugt sonst fachlich unsinnige Fragen.
       ENABLE_FOLLOW_UP_GENERATION: "false"
+      # Datenschutz: keine eigene OpenAI-Verbindung in Open WebUI. Externe Modelle
+      # nur über die Pipe → Gateway → llm-service (mit Pseudonymisierung).
+      # ACHTUNG: PersistentConfig — wirkt nur bei Erstinstallation; bestehende
+      # Instanzen im Admin-Bereich prüfen (Runbook externe-modelle.md).
+      ENABLE_OPENAI_API: "false"
     volumes:
       - open_webui_data:/app/backend/data
       # Branding: Splash/Logo/Favicon über die Open-WebUI-Assets legen.
@@ -226,6 +231,8 @@ services:
       KEYCLOAK_CLIENT_SECRET: ${KEYCLOAK_CLIENT_SECRET}
       RAG_SERVICE_URL: http://rag-service:${RAG_SERVICE_PORT}
       LLM_SERVICE_URL: http://llm-service:${LLM_SERVICE_PORT}
+      # Datenschutzfilter: Fehltreffer-Meldungen (GET /report/{token})
+      PRIVACY_SERVICE_URL: http://privacy-service:8010
       ADMIN_SERVICE_URL: http://admin-service:${ADMIN_SERVICE_PORT}
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL}
       # Konfigurierte Modelle — der Systemstatus prüft genau diese (kein fester
@@ -290,12 +297,65 @@ services:
       POSTGRES_DB: ${POSTGRES_DB}
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      # Pseudonymisierung vor jedem externen Aufruf (fail-closed)
+      PRIVACY_SERVICE_URL: http://privacy-service:8010
       LOG_LEVEL: ${LOG_LEVEL}
     ports:
-      - "${LLM_SERVICE_PORT:-8002}:8002"
+      # COMPLIANCE: nur lokal am Host (Smoke-Test). Kein LAN-Zugriff ohne Anmeldung;
+      # das Gateway spricht den Dienst über das Docker-Netz an.
+      - "127.0.0.1:${LLM_SERVICE_PORT:-8002}:8002"
     depends_on:
       - ollama
       - postgres
+
+  # Datenschutzfilter: erkennt personenbezogene Daten (Muster + GLiNER auf der GPU)
+  # und ersetzt sie vor jedem Aufruf externer Modelle durch Platzhalter.
+  # COMPLIANCE: KEIN ports-Eintrag — nur im Docker-Netz erreichbar (llm-service, api-gateway).
+  privacy-service:
+    restart: unless-stopped
+    build:
+      context: .
+      dockerfile: services/privacy-service/Dockerfile
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: ${POSTGRES_PORT}
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      # Lokales Modell zur Einstufung öffentlich/privat gefundener Namen
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL}
+      OLLAMA_DEFAULT_MODEL: ${OLLAMA_DEFAULT_MODEL}
+      # Schlüssel für das Gedächtnis privater Namen (in der DB nur HMAC, kein Klartext)
+      PRIVACY_HMAC_KEY: ${PRIVACY_HMAC_KEY}
+      LOG_LEVEL: ${LOG_LEVEL}
+    # GPU-Geräte explizit durchreichen (wie bei ollama): ohne diese Einträge geht
+    # der GPU-Zugriff nach "systemctl daemon-reload" unbemerkt verloren.
+    devices:
+      - /dev/nvidia0:/dev/nvidia0
+      - /dev/nvidiactl:/dev/nvidiactl
+      - /dev/nvidia-uvm:/dev/nvidia-uvm
+      - /dev/nvidia-uvm-tools:/dev/nvidia-uvm-tools
+      - /dev/nvidia-modeset:/dev/nvidia-modeset
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    # Gesund erst, wenn das Erkennungsmodell geladen ist — bis dahin sperrt der
+    # llm-service externe Modelle (fail-closed)
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8010/health').status==200 else 1)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+    depends_on:
+      postgres:
+        condition: service_healthy
+      ollama:
+        condition: service_started
 
   # Connector-Registry (Gesamtkonzept §2): verwaltet Connectoren + Tenant-Freigaben,
   # prüft Mandant/Capability, proxyt an die Adapter. Ports nur lokal (Zugang über Gateway).
