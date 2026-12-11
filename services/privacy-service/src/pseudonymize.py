@@ -31,19 +31,14 @@ def _norm(term: str) -> str:
 def _term_regex(term: str) -> re.Pattern:
     # whitespace-tolerant: beliebige Leerraum-Folgen zwischen den Wörtern
     body = r"\s+".join(re.escape(t) for t in term.split())
-    # optionaler Genitiv-Anhang (s, 's, ’s) wird mit ersetzt
-    return re.compile(r"(?<!\w)" + body + r"(?:['’]?s)?(?!\w)", re.IGNORECASE)
+    # Genitiv-Anhang (s, 's, ’s) darf folgen, bleibt aber außerhalb des Fundes
+    return re.compile(
+        r"(?<!\w)" + body + r"(?=(?:['’]?s)?(?!\w))", re.IGNORECASE
+    )
 
 
 def _resolve_key(keys: dict, category: str, covered: str) -> tuple[str, str]:
-    """Schlüssel für einen Text; ein Genitiv-Anhang führt zum Schlüssel des Grundworts."""
-    n = _norm(covered)
-    if (category, n) in keys:
-        return (category, n)
-    for suffix in ("’s", "'s", "s"):
-        if n.endswith(suffix) and (category, n[: -len(suffix)]) in keys:
-            return (category, n[: -len(suffix)])
-    return (category, n)
+    return (category, _norm(covered))
 
 
 def pseudonymize(

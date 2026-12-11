@@ -119,5 +119,7 @@ def test_genitive_forms_are_replaced():
     text = "Anna kommt. Annas Tasche und Anna's Hut und Anna’s Schal."
     r = pseudonymize(text, [span_of(text, "Anna", "PERSON")], never)
     assert "Anna" not in r.text
-    assert r.text == "[PERSON_1] kommt. [PERSON_1] Tasche und [PERSON_1] Hut und [PERSON_1] Schal."
+    assert r.text == (
+        "[PERSON_1] kommt. [PERSON_1]s Tasche und [PERSON_1]'s Hut und [PERSON_1]’s Schal."
+    )
     assert list(r.mapping) == ["[PERSON_1]"]
