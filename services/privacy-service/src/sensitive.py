@@ -37,6 +37,8 @@ _GESUNDHEIT = [
     r"\bTherapie\w*", r"\bPsychotherap\w*",
     r"\bKlinikaufenthalt\w*", r"\bKrankenhausaufenthalt\w*", r"\bArztbesuch\w*",
     r"\b(?:an|wegen|mit)\s+Krebs\b", r"\b\w+krebs\b",
+    r"\bhat(?:te)?\s+Krebs\b(?!\s+(?:\w+\s+)?(?:gesagt|gemeint|geschrieben|angerufen|erklärt))",
+    r"\b(?:der|sein|ihr|dein|mein)\s+Krebs\s+hat(?:te)?\b",
     r"\bKrebs(?:diagnose|erkrank|therapie|leiden)\w*",
     r"\bTumor\w*", r"\bDiabetes\w*", r"\bEpilepsie\w*", r"\bMultiple\s+Sklerose\b",
     r"\bAsthma\w*", r"\bHerzinfarkt\w*", r"\bSchlaganfall\w*", r"\bRheuma\w*",
@@ -49,6 +51,8 @@ _SENSIBEL = [
     # Religion
     r"\bpraktizierend\w*\s+(?:Muslim\w*|Christ\w*|Jude\b|Juden\b|Jüdin\w*|Katholik\w*|Hindu\w*"
     r"|Buddhist\w*)",
+    r"\b(?:ist|sind|war|waren|bin|bist|als)\s+(?:(?:ein|eine|der|die)\s+)?"
+    r"(?:Muslim\w*|Moslem\w*|Jude\b|Juden\b|Jüdin\w*)",
     r"\b(?:muslimisch|jüdisch|christlich|katholisch|evangelisch|orthodox|buddhistisch|"
     r"hinduistisch)\w*\s+(?:Glaubens|Religion|Konfession)\w*",
     r"\b(?:katholisch|evangelisch|muslimisch|jüdisch|atheistisch)\b",
@@ -58,12 +62,13 @@ _SENSIBEL = [
     r"\b" + _MEMBER_OF + r"(?:Partei\s+)?" + _PARTIES + r"\b",
     r"\b" + _MEMBER_OF + r"Partei\s+" + _CAP + r"(?:\s+" + _CAP + r")?",
     r"\bParteimitglied\w*(?:\s+(?:der|bei|von)\s+(?:den\s+)?" + _PARTIES + r")?",
+    r"\bin\s+der\s+(?:Partei\s+)?" + _PARTIES + r"\s+Mitglied\b",
     r"\bParteibuch\b", r"\bParteizugehörigkeit\w*",
     # Gewerkschaft
     r"\b(?:" + _MEMBER_OF + r")?Gewerkschaft\s+" + _UNIONS + r"(?!\w)",
     r"\b" + _MEMBER_OF + r"Gewerkschaft\b",
     r"\b" + _MEMBER_OF + _UNIONS + r"(?!\w)",
-    r"\bGewerkschaftsmitglied\w*",
+    r"\bGewerkschaftsmitglied\w*", r"\bGewerkschafter(?:in(?:nen)?|n)?\b",
     # sexuelle Orientierung
     r"\bhomosexuell\w*", r"\bHomosexualität\b", r"\bschwul\w*", r"\blesbisch\w*",
     r"\bbisexuell\w*", r"\btranssexuell\w*", r"\bTransgender\b",

@@ -1,3 +1,7 @@
+import time
+
+import pytest
+
 from src.patterns import find_patterns
 from src.spans import CATEGORIES
 
@@ -120,3 +124,64 @@ def test_sensitive_negatives():
 
 def test_sensitive_respects_category_filter():
     assert found("Er ist homosexuell.", {"PERSON"}) == []
+
+
+def test_sensibel_lexicon_gaps_positive():
+    cases = {
+        "Sie ist Muslima.": ["ist Muslima"],
+        "Er ist Moslem.": ["ist Moslem"],
+        "Die beiden sind Muslime.": ["sind Muslime"],
+        "Er ist Jude.": ["ist Jude"],
+        "Sie arbeitet als Jüdin im Chor.": ["als Jüdin"],
+        "Er ist ein Gewerkschafter.": ["Gewerkschafter"],
+        "Sie ist Gewerkschafterin.": ["Gewerkschafterin"],
+        "Er ist in der SPD Mitglied.": ["in der SPD Mitglied"],
+        "Sie ist Mitglied in der Partei Die Linke.": ["Mitglied in der Partei Die Linke"],
+    }
+    for text, expected in cases.items():
+        assert _cats(text, "SENSIBEL") == expected, text
+
+
+def test_gesundheit_krebs_context_positive():
+    assert _cats("Er hat Krebs.", "GESUNDHEIT") == ["hat Krebs"]
+    assert _cats("Der Krebs hat ihn geschwächt.", "GESUNDHEIT") == ["Der Krebs hat"]
+
+
+def test_lexicon_gaps_negatives():
+    for text in [
+        "Wir treffen uns in der Judenstraße.",
+        "Der Krebsgang des Stücks ist langsam.",
+        "Die Muslime-Gasse ist ein Straßenname.",
+        "Das Stück Der Jude von Malta läuft morgen.",
+        "Herr Krebs hat angerufen.",
+        "Gestern hat Krebs gesagt, es sei fertig.",
+        "Der Gewerkschaftsvertreter kommt später.",
+        "Er sitzt in der SPD-Zentrale.",
+    ]:
+        assert [c for _, c in found(text) if c in ("GESUNDHEIT", "SENSIBEL")] == [], text
+
+
+_N = 200_000
+_ADVERSARIAL = {
+    "a": "a" * _N,
+    "a.": "a." * (_N // 2),
+    "mixed": "a.-%+_a" * (_N // 7),
+    "a@": "a@" * (_N // 2),
+    "a@a.": "a@a." * (_N // 4),
+    "a@a-": "a@" + "a-" * (_N // 2),
+    "digits": "1" * _N,
+    "spaces": " " * _N,
+    "digits_spaces": "1 " * (_N // 2),
+    "Ab": "Ab" * (_N // 2),
+    "weg": "Aweg " * (_N // 5),
+    "DE": "DE12 " * (_N // 5),
+    "words": "Mitglied der " * (_N // 13),
+}
+
+
+@pytest.mark.parametrize("name", list(_ADVERSARIAL))
+def test_patterns_are_linear_on_adversarial_input(name):
+    text = _ADVERSARIAL[name]
+    t0 = time.perf_counter()
+    find_patterns(text, ALL)
+    assert time.perf_counter() - t0 < 1.0, name

@@ -6,7 +6,12 @@ import re
 from .sensitive import find_sensitive
 from .spans import Span, union_spans
 
-_EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}")
+# Linear: Lookbehind verhindert Start mitten im Lokalteil, Quantoren sind begrenzt
+# (RFC 5321: Lokalteil <= 64, Label <= 63).
+_EMAIL = re.compile(
+    r"(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]{1,64}@"
+    r"[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63}){0,8}\.[A-Za-z]{2,24}"
+)
 _IBAN = re.compile(r"\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){3,7}(?: ?[A-Z0-9]{1,3})?\b")
 _PHONE = re.compile(
     r"(?<![\w+])(?:\+\d{1,3}[\s/-]?(?:\(0\)\s?)?|0)\d{2,5}(?:[\s/-]?\d+){1,4}(?!\w)"
