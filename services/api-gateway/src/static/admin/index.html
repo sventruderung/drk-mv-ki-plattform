@@ -31,6 +31,7 @@
   .b-entwurf { background: #eee; } .b-zur_freigabe { background: #fff3cd; }
   .b-freigegeben { background: #d4edda; } .b-abgelehnt { background: #f8d7da; }
   .b-publiziert { background: #cce5ff; } .b-ready { background: #d4edda; }
+  .b-aktiv { background: #d4edda; } .b-widerrufen { background: #f8d7da; }
   .drop { border: 2px dashed var(--rand); border-radius: 8px; padding: 32px;
           text-align: center; color: #777; cursor: pointer; transition: .15s; }
   .drop.over { border-color: var(--drk-rot); background: #fff5f5; }
@@ -79,6 +80,7 @@
   <button id="tab-users" onclick="show('users')">👥 Nutzer</button>
   <button id="tab-audit" onclick="show('audit')">📋 Protokoll</button>
   <button id="tab-settings" onclick="show('settings')">⚙️ Einstellungen</button>
+  <button id="tab-privacy" onclick="show('privacy')">🔒 Datenschutzfilter</button>
 </nav>
 <main>
   <div id="message" class="hidden"></div>
@@ -455,6 +457,91 @@
         nur gegen ein Test-Archiv ohne echte Sozialdaten.</p>
     </div>
   </section>
+  <!-- ================= Datenschutzfilter (nur kv-admin) ================= -->
+  <section id="view-privacy" class="hidden">
+    <div id="pv-off-warning" class="msg err hidden">
+      ⚠️ Der Datenschutzfilter ist <strong>ausgeschaltet</strong>. Externe Modelle
+      (OpenAI, Anthropic) sind gesperrt, bis er wieder eingeschaltet wird.
+    </div>
+
+    <div class="card">
+      <h2>Vorschläge (gemeldete Fehltreffer)</h2>
+      <p class="muted" style="margin-bottom:12px">
+        Nutzer melden Begriffe, die vor dem Versand an ein externes Modell zu Unrecht
+        ersetzt wurden (z. B. Komponisten, Werktitel). <strong>Freigeben</strong> setzt
+        den Begriff auf die Freigabeliste; er wird dann für alle nicht mehr ersetzt.
+        Abgelehnte Vorschläge werden nach 30 Tagen gelöscht.</p>
+      <table><thead><tr><th>Begriff</th><th>Kategorie</th><th>Grund</th><th>Meldungen</th>
+        <th>Zuletzt</th><th>Aktionen</th></tr></thead>
+      <tbody id="pv-suggestions"></tbody></table>
+    </div>
+
+    <div class="card">
+      <h2>Freigabeliste</h2>
+      <p class="muted" style="margin-bottom:12px">
+        Begriffe auf dieser Liste werden nie ersetzt, in allen Kategorien (z. B. Namen
+        historischer Persönlichkeiten, Werktitel, Spielstätten).</p>
+      <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:12px">
+        <input id="pv-term" maxlength="200" placeholder="Begriff, z. B. Johannes Brahms"
+               style="flex:1; min-width:220px; padding:8px 11px; border:1px solid var(--rand); border-radius:5px">
+        <select id="pv-cat"
+                style="padding:8px 11px; border:1px solid var(--rand); border-radius:5px"></select>
+        <button class="primary" onclick="addAllow()">Hinzufügen</button>
+      </div>
+      <table><thead><tr><th>Begriff</th><th>Kategorie</th><th>Herkunft</th><th>Seit</th>
+        <th>Aktionen</th></tr></thead>
+      <tbody id="pv-allow"></tbody></table>
+      <details style="margin-top:14px">
+        <summary style="cursor:pointer">CSV-Import</summary>
+        <p class="muted" style="margin-top:8px">
+          Ein Begriff pro Zeile, optional mit Kategorie: <code>Johannes Brahms;PERSON</code>.
+          Ohne Kategorie gilt PERSON. Leere und doppelte Zeilen werden übersprungen.</p>
+        <textarea class="edit" id="pv-csv" style="min-height:120px"
+                  placeholder="Johannes Brahms&#10;Großes Haus;ADRESSE"></textarea>
+        <button class="small" style="margin-top:8px" onclick="importAllow()">Importieren</button>
+      </details>
+    </div>
+
+    <div class="card">
+      <h2>Automatisch gelernt (öffentliche Personen)</h2>
+      <p class="muted" style="margin-bottom:12px">
+        Namen, die das lokale Modell als historische oder allgemein bekannte
+        Persönlichkeit eingestuft hat. <strong>Zurücknehmen</strong>: Der Name wird
+        künftig immer ersetzt; der Eintrag bleibt als „widerrufen“ stehen.</p>
+      <table><thead><tr><th>Name</th><th>Status</th><th>Gelernt am</th><th>Aktionen</th></tr></thead>
+      <tbody id="pv-learned"></tbody></table>
+    </div>
+
+    <div class="card">
+      <h2>Einstellungen</h2>
+      <label style="display:flex; align-items:center; gap:8px; margin-bottom:6px">
+        <input type="checkbox" id="pv-enabled" onchange="pvToggleEnabled(this)">
+        <strong>Datenschutzfilter eingeschaltet</strong></label>
+      <p class="muted" style="margin-bottom:10px">
+        Ausgeschaltet = externe Modelle sind gesperrt. Ohne Prüfung geht nichts nach außen.</p>
+      <div class="muted">Zu ersetzende Kategorien</div>
+      <div class="acl-row" id="pv-cats"></div>
+      <label class="fld" style="max-width:280px"><span>Größengrenze (Zeichen, 1.000–1.000.000)</span>
+        <input type="number" id="pv-max" min="1000" max="1000000" step="1000"></label>
+      <button class="primary" style="margin-top:12px" onclick="savePrivacySettings()">Speichern</button>
+    </div>
+
+    <div class="card">
+      <h2>Statistik (letzte 12 Monate)</h2>
+      <p class="muted" style="margin-bottom:12px">Nur Anzahlen – keine Inhalte, keine Namen.</p>
+      <div style="overflow-x:auto">
+        <table><thead id="pv-stats-head"></thead><tbody id="pv-stats"></tbody></table>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= Fehltreffer melden (alle angemeldeten Nutzer) ================= -->
+  <section id="view-report" class="hidden">
+    <div class="card">
+      <h2>🔒 Fehltreffer des Datenschutzfilters melden</h2>
+      <div id="report-body"><p class="muted">Wird geladen …</p></div>
+    </div>
+  </section>
 </main>
 <footer id="buildinfo"></footer>
 
@@ -564,6 +651,14 @@ try {
   }
 } catch (e) { /* Konfig unverändert nutzen */ }
 
+// Fehltreffer-Meldung: /admin/#meldung=<token>. Token VOR dem Keycloak-Login
+// sichern — der Login-Redirect nutzt das URL-Fragment selbst und kann es verlieren.
+const REPORT_TOKEN = (() => {
+  const m = location.hash.match(/^#meldung=([A-Za-z0-9_-]{8,128})$/);
+  if (m) { sessionStorage.setItem("meldung", m[1]); return m[1]; }
+  return sessionStorage.getItem("meldung");
+})();
+
 // Keycloak-Adapter vom lokalen Keycloak laden (offline-fähig)
 const s = document.createElement("script");
 s.src = keycloakUrl + "/js/keycloak.js";
@@ -574,7 +669,10 @@ document.head.appendChild(s);
 
 function init() {
   kc = new Keycloak({ url: keycloakUrl, realm: C.realm, clientId: C.clientId });
-  kc.init({ onLoad: "login-required", pkceMethod: "S256", checkLoginIframe: false })
+  const initOpts = { onLoad: "login-required", pkceMethod: "S256", checkLoginIframe: false };
+  // Meldemodus: Rücksprung ohne Fragment (Token liegt in sessionStorage)
+  if (REPORT_TOKEN) initOpts.redirectUri = location.origin + location.pathname;
+  kc.init(initOpts)
     .then(() => {
       document.getElementById("username").textContent =
         kc.tokenParsed.preferred_username || kc.tokenParsed.sub;
@@ -582,6 +680,14 @@ function init() {
         document.getElementById("tab-users").style.display = "none";
         document.getElementById("tab-audit").style.display = "none";
         document.getElementById("tab-settings").style.display = "none";
+        document.getElementById("tab-privacy").style.display = "none";
+      }
+      if (REPORT_TOKEN) {
+        // Meldeseite für alle Nutzer: nur diese Ansicht, keine Verwaltungsdaten laden
+        document.querySelector("nav").style.display = "none";
+        show("report");
+        loadReport(REPORT_TOKEN);
+        return;
       }
       // Gruppen zuerst laden — Checkboxen, Filter und Rollen-Labels hängen davon ab
       loadGroups().then(() => {
@@ -589,7 +695,7 @@ function init() {
         if (hasRole("kv-admin")) {
           loadUsers(); loadAudit(); loadHostname(); loadStatus();
           loadModels(); loadOllama(); loadKeyStatus(); loadSmtp(); loadBackup(); loadEvents(); loadLdap(); loadElo();
-          refreshLogos();
+          refreshLogos(); loadPrivacy();
         }
       });
     })
@@ -683,9 +789,11 @@ function msg(text, isError) {
 }
 
 function show(view) {
-  for (const v of ["docs", "users", "audit", "settings"]) {
+  for (const v of ["docs", "users", "audit", "settings", "privacy", "report"]) {
     document.getElementById("view-" + v).classList.toggle("hidden", v !== view);
-    document.getElementById("tab-" + v).classList.toggle("active", v === view);
+    // Die Meldeseite hat keinen Tab
+    const tab = document.getElementById("tab-" + v);
+    if (tab) tab.classList.toggle("active", v === view);
   }
 }
 
@@ -1796,6 +1904,205 @@ async function loadAudit() {
       <td class="muted">${esc(r.actor)}</td>
     </tr>`).join("") || `<tr><td colspan="5" class="muted">Keine Einträge.</td></tr>`;
   } catch (e) { msg("Protokoll laden fehlgeschlagen: " + e.message, true); }
+}
+// ---------- Datenschutzfilter (kv-admin) ----------
+const PV_CATS = ["PERSON", "EMAIL", "TELEFON", "ADRESSE", "IBAN", "DATUM", "KENNUNG",
+  "GESUNDHEIT", "SENSIBEL"];
+const CAT_LABELS = {
+  PERSON: "Person", EMAIL: "E-Mail", TELEFON: "Telefon/Fax", ADRESSE: "Anschrift",
+  IBAN: "IBAN/Konto", DATUM: "Geburtsdatum", KENNUNG: "Kennnummer",
+  GESUNDHEIT: "Gesundheit", SENSIBEL: "Sonstige Art. 9",
+};
+const JSON_HDR = { "Content-Type": "application/json" };
+let pvData = null;
+
+function catLabel(c) { return CAT_LABELS[c] || c; }
+
+async function loadPrivacy() {
+  try { pvData = await api("/api/v1/privacy/admin"); }
+  catch (e) { msg("Datenschutzfilter laden fehlgeschlagen: " + e.message, true); return; }
+  const d = pvData;
+
+  document.getElementById("pv-suggestions").innerHTML = d.suggestions.map(s => `<tr>
+      <td>${esc(s.term)}</td><td>${esc(catLabel(s.category))}</td>
+      <td>${esc(s.reason || "")}</td><td>${Number(s.count)}</td>
+      <td>${fmtDate(s.updated_at)}</td>
+      <td><button class="small ok" onclick="decideSuggestion('${esc(s.id)}', 'approve')">Freigeben</button>
+          <button class="small no" onclick="decideSuggestion('${esc(s.id)}', 'reject')">Ablehnen</button></td>
+    </tr>`).join("") || `<tr><td colspan="6" class="muted">Keine offenen Vorschläge.</td></tr>`;
+
+  const SOURCE = { admin: "Verwaltung", suggestion: "Meldung" };
+  document.getElementById("pv-allow").innerHTML = d.allowlist.map(a => `<tr>
+      <td>${esc(a.term)}</td><td>${esc(catLabel(a.category))}</td>
+      <td>${esc(SOURCE[a.source] || a.source)}</td><td>${fmtDate(a.created_at)}</td>
+      <td><button class="small no" onclick="removeAllow('${esc(a.id)}')">Entfernen</button></td>
+    </tr>`).join("") || `<tr><td colspan="5" class="muted">Die Freigabeliste ist leer.</td></tr>`;
+
+  document.getElementById("pv-learned").innerHTML = d.learned.map(l => `<tr>
+      <td>${esc(l.term)}</td><td>${badge(l.status)}</td><td>${fmtDate(l.created_at)}</td>
+      <td>${l.status === "aktiv"
+        ? `<button class="small no" onclick="revokeLearned('${esc(l.id)}')">Zurücknehmen</button>`
+        : ""}</td>
+    </tr>`).join("") || `<tr><td colspan="4" class="muted">Noch keine automatisch gelernten Einträge.</td></tr>`;
+
+  const sel = document.getElementById("pv-cat");
+  if (!sel.options.length) {
+    sel.innerHTML = PV_CATS.map(c => `<option value="${c}">${esc(catLabel(c))}</option>`).join("");
+  }
+  document.getElementById("pv-enabled").checked = d.settings.enabled;
+  document.getElementById("pv-off-warning").classList.toggle("hidden", d.settings.enabled);
+  document.getElementById("pv-cats").innerHTML = PV_CATS.map(c => `<label>
+      <input type="checkbox" value="${c}" ${d.settings.categories.includes(c) ? "checked" : ""}>
+      ${esc(catLabel(c))}</label>`).join("");
+  document.getElementById("pv-max").value = d.settings.max_chars;
+
+  const COLS = [["_requests", "Externe Anfragen"], ["_with_findings", "davon mit Funden"],
+    ...PV_CATS.map(c => [c, catLabel(c)]), ["_reports", "Fehltreffer-Meldungen"]];
+  document.getElementById("pv-stats-head").innerHTML =
+    `<tr><th>Monat</th>${COLS.map(([, label]) => `<th>${esc(label)}</th>`).join("")}</tr>`;
+  document.getElementById("pv-stats").innerHTML = d.stats.map(s => `<tr>
+      <td>${esc(new Date(s.month + "T00:00:00").toLocaleDateString("de-DE",
+        { month: "long", year: "numeric" }))}</td>
+      ${COLS.map(([k]) => `<td>${Number(s.values[k] || 0)}</td>`).join("")}
+    </tr>`).join("") || `<tr><td colspan="${COLS.length + 1}" class="muted">Noch keine Daten.</td></tr>`;
+}
+
+async function decideSuggestion(id, action) {
+  try {
+    await api(`/api/v1/privacy/suggestions/${id}/${action}`, { method: "POST" });
+    msg(action === "approve"
+      ? "Begriff freigegeben – er wird künftig nicht mehr ersetzt."
+      : "Vorschlag abgelehnt.");
+    loadPrivacy(); loadAudit();
+  } catch (e) { msg(e.message, true); }
+}
+
+async function addAllow() {
+  const term = document.getElementById("pv-term").value.trim();
+  const category = document.getElementById("pv-cat").value;
+  if (!term) return msg("Bitte einen Begriff eingeben.", true);
+  try {
+    await api("/api/v1/privacy/allowlist", {
+      method: "POST", headers: JSON_HDR, body: JSON.stringify({ term, category }),
+    });
+    document.getElementById("pv-term").value = "";
+    msg(`„${term}“ steht jetzt auf der Freigabeliste.`);
+    loadPrivacy(); loadAudit();
+  } catch (e) { msg(e.message, true); }
+}
+
+async function removeAllow(id) {
+  const entry = pvData.allowlist.find(x => x.id === id);
+  if (!confirm(`„${entry ? entry.term : ""}“ von der Freigabeliste entfernen?\n\n`
+      + "Der Begriff wird danach wieder ersetzt.")) return;
+  try {
+    await api(`/api/v1/privacy/allowlist/${id}`, { method: "DELETE" });
+    msg("Eintrag entfernt.");
+    loadPrivacy(); loadAudit();
+  } catch (e) { msg(e.message, true); }
+}
+
+async function importAllow() {
+  const csv = document.getElementById("pv-csv").value;
+  if (!csv.trim()) return msg("Bitte zuerst Begriffe einfügen.", true);
+  try {
+    const r = await api("/api/v1/privacy/allowlist/import", {
+      method: "POST", headers: JSON_HDR, body: JSON.stringify({ csv }),
+    });
+    document.getElementById("pv-csv").value = "";
+    msg(`${r.imported} Begriff(e) importiert.`);
+    loadPrivacy(); loadAudit();
+  } catch (e) { msg(e.message, true); }
+}
+
+async function revokeLearned(id) {
+  const entry = pvData.learned.find(x => x.id === id);
+  if (!confirm(`Einstufung „öffentlich“ für „${entry ? entry.term : ""}“ zurücknehmen?\n\n`
+      + "Der Name wird danach immer ersetzt.")) return;
+  try {
+    await api(`/api/v1/privacy/learned/${id}/revoke`, { method: "POST" });
+    msg("Einstufung zurückgenommen – der Name wird künftig ersetzt.");
+    loadPrivacy(); loadAudit();
+  } catch (e) { msg(e.message, true); }
+}
+
+function pvToggleEnabled(cb) {
+  if (!cb.checked && !confirm("Datenschutzfilter ausschalten?\n\n"
+      + "Externe Modelle werden dann gesperrt, bis der Filter wieder eingeschaltet ist.")) {
+    cb.checked = true;
+  }
+}
+
+async function savePrivacySettings() {
+  const enabled = document.getElementById("pv-enabled").checked;
+  const categories = [...document.querySelectorAll("#pv-cats input:checked")].map(c => c.value);
+  const max_chars = parseInt(document.getElementById("pv-max").value, 10);
+  if (!categories.length) return msg("Bitte mindestens eine Kategorie aktivieren.", true);
+  if (!Number.isInteger(max_chars)) return msg("Bitte eine Größengrenze als Zahl angeben.", true);
+  try {
+    await api("/api/v1/privacy/settings", {
+      method: "PUT", headers: JSON_HDR, body: JSON.stringify({ enabled, categories, max_chars }),
+    });
+    msg(enabled ? "Einstellungen gespeichert."
+      : "Einstellungen gespeichert – Filter aus, externe Modelle sind gesperrt.");
+    loadPrivacy(); loadAudit();
+  } catch (e) { msg(e.message, true); }
+}
+
+// ---------- Fehltreffer melden (alle angemeldeten Nutzer) ----------
+const REPORT_EXPIRED = "Die Meldung ist abgelaufen (15 Minuten). Bitte die Anfrage erneut senden und direkt melden.";
+let reportItems = [];
+
+async function loadReport(token) {
+  sessionStorage.removeItem("meldung");   // nur einmal anzeigen
+  const box = document.getElementById("report-body");
+  try {
+    reportItems = (await api(`/api/v1/privacy/report/${encodeURIComponent(token)}`)).items || [];
+  } catch (e) {
+    box.innerHTML = `<div class="msg err">${esc(e.message === "HTTP 404" ? REPORT_EXPIRED : e.message)}</div>`;
+    return;
+  }
+  if (!reportItems.length) {
+    box.innerHTML = `<p>In dieser Anfrage wurden keine Angaben ersetzt – es gibt nichts zu melden.</p>`;
+    return;
+  }
+  box.innerHTML = `
+    <p style="margin-bottom:10px">Diese Angaben wurden vor dem Versand an das externe Modell
+      ersetzt. Bitte die Begriffe ankreuzen, die <strong>nicht</strong> hätten ersetzt werden
+      müssen (z. B. bekannte Persönlichkeiten, Werktitel, Spielstätten).</p>
+    <div class="acl-row" style="flex-direction:column; gap:8px">
+      ${reportItems.map((it, i) => `<label><input type="checkbox" value="${i}">
+        ${esc(it.term)} <span class="muted">(${esc(catLabel(it.category))})</span></label>`).join("")}
+    </div>
+    <label class="fld" style="max-width:560px"><span>Grund (optional)</span>
+      <input type="text" id="report-reason" maxlength="500"
+             placeholder="z. B. Komponist, keine Person aus dem Haus"></label>
+    <p class="muted" style="margin-top:10px">Die Administration prüft die Meldung. Erst nach
+      der Freigabe werden die Begriffe für alle nicht mehr ersetzt.</p>
+    <button class="primary" id="report-send" style="margin-top:12px"
+            onclick="sendReport()">Meldung absenden</button>`;
+}
+
+async function sendReport() {
+  const indices = [...document.querySelectorAll("#report-body input[type=checkbox]:checked")]
+    .map(c => Number(c.value));
+  if (!indices.length) return msg("Bitte mindestens einen Begriff ankreuzen.", true);
+  const btn = document.getElementById("report-send");
+  btn.disabled = true;
+  try {
+    await api(`/api/v1/privacy/report/${encodeURIComponent(REPORT_TOKEN)}`, {
+      method: "POST", headers: JSON_HDR,
+      body: JSON.stringify({ indices, reason: document.getElementById("report-reason").value.trim() }),
+    });
+    const thanks = "Danke – der Vorschlag wurde an die Administration übermittelt.";
+    msg(thanks);
+    document.getElementById("report-body").innerHTML =
+      `<div class="msg ok">${esc(thanks)}</div>
+       <p class="muted">Sie können dieses Fenster jetzt schließen.</p>`;
+  } catch (e) {
+    msg(e.message, true);
+    btn.disabled = false;
+  }
 }
 </script>
 </body>
