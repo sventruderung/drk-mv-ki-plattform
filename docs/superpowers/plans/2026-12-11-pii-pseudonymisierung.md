@@ -5422,13 +5422,13 @@ Erwartet: spätestens nach ca. 2 Minuten `privacy-service: healthy`, `CUDA: True
 
 ```bash
 python3 scripts/setup_openwebui.py
-docker compose exec -T open-webui python3 -c "import sqlite3,json; r=sqlite3.connect('/app/backend/data/webui.db').execute('select data from config order by id desc limit 1').fetchone(); d=json.loads(r[0]) if r else {}; print('openai.enable =', d.get('openai',{}).get('enable'))"
+docker compose exec -T open-webui python3 -c "import sqlite3; r=sqlite3.connect('/app/backend/data/webui.db').execute(\"select value from config where key='openai.enable'\").fetchone(); print('openai.enable =', r[0] if r else None)"
 python3 scripts/smoke_test.py
 ```
 
 Erwartet:
 - `✅ Externe Modelle installiert und aktiviert.` (und die anderen Pipes)
-- `openai.enable = False` oder `None`. Bei `True`: Open WebUI (`http://192.168.168.12:3000`) → Admin-Bereich → Einstellungen → Verbindungen → „OpenAI API“ ausschalten → Speichern, danach den Befehl wiederholen. Grund: `ENABLE_OPENAI_API` ist eine gespeicherte Einstellung und wirkt bei bestehenden Instanzen nicht über die Umgebungsvariable.
+- `openai.enable = false` oder `None` (`None` = keine gespeicherte Einstellung, dann gilt die Umgebungsvariable). Open WebUI ab v0.14 speichert die Konfiguration als Schlüssel/Wert-Tabelle `config(key, value)`; eine Abfrage auf eine Spalte `data` liefert dort fälschlich „None“. Bei `true`: Open WebUI (`http://192.168.168.12:3000`) → Admin-Bereich → Einstellungen → Verbindungen → „OpenAI API“ ausschalten → Speichern, danach den Befehl wiederholen. Grund: `ENABLE_OPENAI_API` ist eine gespeicherte Einstellung und wirkt bei bestehenden Instanzen nicht über die Umgebungsvariable.
 - Smoke-Test: alle Zeilen ✅, darunter `✅ LLM-Service` und `✅ Privacy-Service (Datenschutzfilter, Modell geladen)`
 
 - [ ] **Schritt 10: E2E (1) – Pseudonymisierung direkt aus dem llm-service-Container**
