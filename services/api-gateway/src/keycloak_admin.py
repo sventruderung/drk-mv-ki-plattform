@@ -222,10 +222,26 @@ class KeycloakAdmin:
     def split_users_dns(users_dn: str) -> list[str]:
         """Mehrere Basis-DNs: eine pro Zeile (oder durch ';' getrennt), Reihenfolge
         bleibt, Leerzeilen und Dubletten entfallen."""
+        # Umbrochene Zeilen (Zeile endet auf ',' oder beginnt mit ',') gehören
+        # zusammen — passiert beim Einfügen langer DNs in ein schmales Feld.
+        lines = [x.strip() for x in re.split(r"[\n;]", users_dn or "")]
+        joined: list[str] = []
+        for line in lines:
+            if not line:
+                continue
+            if joined and (joined[-1].endswith(",") or line.startswith(",")):
+                joined[-1] += line
+            else:
+                joined.append(line)
         out: list[str] = []
-        for part in re.split(r"[\n;]", users_dn or ""):
-            dn = part.strip()
-            if dn and dn.lower() not in (d.lower() for d in out):
+        for dn in joined:
+            dn = re.sub(r"\s*,\s*", ",", dn)
+            parts = dn.split(",")
+            if not all("=" in x and x.split("=", 1)[0] and x.split("=", 1)[1] for x in parts):
+                raise KeycloakAdminError(
+                    422, f"Ungültiger Basis-DN: {dn!r} (erwartet z.B. OU=Name,DC=firma,DC=lan)"
+                )
+            if dn.lower() not in (d.lower() for d in out):
                 out.append(dn)
         return out
 

@@ -74,6 +74,15 @@ def test_split_users_dns():
         "OU=A,DC=x", "OU=B,DC=x"]
 
 
+def test_wrapped_line_is_joined_and_bad_dn_rejected():
+    assert KeycloakAdmin.split_users_dns("OU=NZ,DC=THEATER,\nDC=lan\nOU=M, DC=lan") == [
+        "OU=NZ,DC=THEATER,DC=lan", "OU=M,DC=lan"]
+    with pytest.raises(KeycloakAdminError):
+        KeycloakAdmin.split_users_dns("OU=NZ,DC=THEATER,")
+    with pytest.raises(KeycloakAdminError):
+        KeycloakAdmin.split_users_dns("THEATER.lan")
+
+
 def test_three_ous_create_three_providers():
     kc = FakeKeycloak()
     first = save(kc, "OU=NB,DC=t\nOU=NZ,DC=t\nOU=Mail,DC=t")
