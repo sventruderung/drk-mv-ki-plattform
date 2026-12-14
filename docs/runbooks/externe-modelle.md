@@ -103,6 +103,57 @@ werden nicht extern verarbeitet.
 - Die Erkennung ist nicht 100 % genau (Abnahme ≥ 95 %) – Restrisiko gehört in
   die Nutzungsrichtlinie (Stichproben, Haftung)
 
+## Upgrade einer bestehenden Installation
+
+Für Server, die schon ohne Datenschutzfilter laufen. Vorher sichern
+(`scripts/backup.sh`, `.env` kopieren).
+
+1. Code holen: `git pull` bzw. `git checkout <branch>`
+2. Datenbank migrieren: `bash scripts/migrate.sh` (legt die `privacy_*`-Tabellen an)
+3. `PRIVACY_HMAC_KEY` in die `.env` eintragen:
+   ```bash
+   echo "PRIVACY_HMAC_KEY=$(openssl rand -hex 32)" >> .env
+   ```
+   Den Schlüssel **nie mehr ändern** und mit der `.env` sichern. Er bildet die
+   Prüfsummen der als privat erkannten Namen; mit einem neuen Schlüssel passt
+   keine gespeicherte Prüfsumme mehr, das Gedächtnis „privater Name“ ist dann
+   wertlos und jeder Name wird erneut eingestuft. Fehlt der Schlüssel oder ist er
+   kürzer als 32 Zeichen, startet der `privacy-service` nicht (externe Modelle
+   bleiben gesperrt, der Smoke-Test weist darauf hin).
+4. Dienste bauen und starten:
+   ```bash
+   docker compose up -d --build privacy-service llm-service api-gateway open-webui
+   ```
+   Warten, bis `docker compose ps privacy-service` „healthy“ zeigt (10–60 s).
+5. Pipes neu einspielen: `python scripts/setup_openwebui.py`. Dabei werden die
+   Valves der Pipes zurückgesetzt – danach in Open WebUI (Admin → Funktionen →
+   Pipe der externen Modelle → Valves) `admin_url` wieder setzen.
+6. Open WebUI → Admin-Bereich → Einstellungen → Verbindungen: „OpenAI API“
+   **ausschalten** und speichern. Die Einstellung ist in Open WebUI gespeichert;
+   `ENABLE_OPENAI_API=false` aus der Compose-Datei wirkt nur bei Neuinstallationen.
+7. `python3 scripts/smoke_test.py` – alle Zeilen ✅, auch „Privacy-Service“.
+
+**Hinweise für den Betrieb:**
+- **`admin_url` der Pipe setzen** (z. B. `https://ki.tog.de`). Ohne diesen Wert
+  fehlt im Hinweis an den Nutzer der Link „Fehltreffer melden“.
+- **Liste „Automatisch gelernt“ regelmäßig durchsehen.** Ein Nutzertext kann das
+  lokale Sprachmodell dazu bringen, einen privaten Namen als „öffentlich“
+  einzustufen (Prompt-Injection), dann bliebe dieser Name künftig für alle im
+  Klartext. Falsche Einträge mit „Zurücknehmen“ widerrufen.
+- **Einstufungsmodell:** Ob ein Name öffentlich ist, entscheidet das lokale Modell
+  aus `OLLAMA_DEFAULT_MODEL` (`.env`). Es muss in Ollama installiert sein
+  (`docker compose exec ollama ollama list`). Fehlt es, wartet jede Anfrage mit
+  unbekannten Namen bis zu 5 s, und alle Namen werden ersetzt (auch Brahms,
+  Goethe). Der Eintrag `privacy_model` in `system_settings` ist dagegen das
+  Erkennungsmodell (GLiNER); ändert er sich, löscht der Dienst beim Start das
+  Gelernte.
+- **Modellversion:** Das Erkennungsmodell ist auf einen festen Commit gepinnt.
+  Das zugrunde liegende Sprachmodell (Backbone `microsoft/mdeberta-v3-base`) lädt
+  der Build in der aktuellen Version. Nach jedem Neubau des `privacy-service`
+  daher die Recall-Auswertung laufen lassen:
+  `docker run --rm --gpus all --network none drk-mv-ki-plattform-privacy-service python -m eval.run_eval`
+  (Exit-Code 0 = Erkennung ≥ 95 % und 60.000 Zeichen < 3 s).
+
 ## Modell-Katalog erweitern
 
 Neue Modelle per SQL (oder künftig No-Code-Admin):

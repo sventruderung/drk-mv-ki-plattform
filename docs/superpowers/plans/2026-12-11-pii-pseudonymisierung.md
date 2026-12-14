@@ -45,7 +45,7 @@
 
 ### Datenbank (global, Task 1)
 
-- `privacy_allowlist(id UUID PK, term TEXT, term_norm TEXT UNIQUE, category TEXT, source TEXT CHECK IN ('admin','suggestion','learned'), status TEXT CHECK IN ('aktiv','widerrufen') DEFAULT 'aktiv', created_by TEXT, created_at TIMESTAMPTZ)`; `term_norm = lower(term)`.
+- `privacy_allowlist(id UUID PK, term TEXT, term_norm TEXT UNIQUE, category TEXT, source TEXT CHECK IN ('admin','suggestion','learned'), status TEXT CHECK IN ('aktiv','widerrufen') DEFAULT 'aktiv', created_by TEXT, created_at TIMESTAMPTZ)`; `term_norm = " ".join(term.split()).lower()` (globale Regel, siehe oben).
 - `privacy_suggestions(id UUID PK, term TEXT, term_norm TEXT, category TEXT, reason TEXT, count INT DEFAULT 1, status TEXT CHECK IN ('offen','freigegeben','abgelehnt') DEFAULT 'offen', created_at, updated_at, UNIQUE(term_norm, category))`
 - `privacy_private_hashes(hmac TEXT PK, last_seen TIMESTAMPTZ)`
 - `privacy_stats(month DATE, category TEXT, value INT DEFAULT 0, PK(month, category))`; Zähler-Kategorien zusätzlich zu den neun Kategorien: `_requests`, `_with_findings`, `_reports`.
