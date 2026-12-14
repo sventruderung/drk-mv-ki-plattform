@@ -14,8 +14,6 @@ BRAND_LOGO = os.environ.get("BRAND_LOGO", "logo.svg")   # Datei in static/admin/
 # Funktionale Rollen — organisationsunabhängig, immer vorhanden
 FUNCTIONAL_ROLES = [
     {"id": "kv-admin", "label": "Administrator"},
-    {"id": "content-editor", "label": "Social-Media-Redaktion"},
-    {"id": "content-approver", "label": "Social-Media-Freigabe"},
 ]
 
 # Sichtbarkeits-Gruppen (ACL) — pro Installation konfigurierbar.
