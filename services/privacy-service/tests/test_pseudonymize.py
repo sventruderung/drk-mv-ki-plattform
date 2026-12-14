@@ -123,3 +123,79 @@ def test_genitive_forms_are_replaced():
         "[PERSON_1] kommt. [PERSON_1]s Tasche und [PERSON_1]'s Hut und [PERSON_1]’s Schal."
     )
     assert list(r.mapping) == ["[PERSON_1]"]
+
+
+def _per_term_union(text, terms):
+    """Referenz: alte Semantik (eine Suche je Begriff, danach vereinigen)."""
+    from src.pseudonymize import _term_regex
+    from src.spans import union_spans
+
+    spans = [Span(m.start(), m.end(), cat, "repeat")
+             for term, cat in terms.items() for m in _term_regex(term).finditer(text)]
+    return [(s.start, s.end) for s in union_spans(spans)]
+
+
+def test_combined_matcher_equals_per_term_search():
+    import random
+
+    from src.pseudonymize import _TermMatcher
+    from src.spans import union_spans
+
+    rnd = random.Random(7)
+    words = ["Anna", "anna", "Berg", "Anna-Lena", "Lena", "Bergs", "Ann", "ß", "Maß",
+             "a.b@x.de", "0381", "1234", "Straße", "Ö", "Annas", "berg's"]
+    seps = [" ", "  ", "\n", ", ", "-", "’s ", "'s ", ". ", ""]
+    for _ in range(300):
+        text = "".join(rnd.choice(words) + rnd.choice(seps) for _ in range(rnd.randint(1, 25)))
+        terms = {}
+        for _ in range(rnd.randint(1, 5)):
+            term = " ".join(rnd.choice(words) for _ in range(rnd.randint(1, 3)))
+            terms.setdefault(" ".join(term.split()).lower(), rnd.choice(["PERSON", "ADRESSE"]))
+        got = [(s.start, s.end) for s in union_spans(_TermMatcher(terms).spans(text))]
+        assert got == _per_term_union(text, terms), (text, terms)
+
+
+def test_combined_matcher_longest_term_wins_at_same_start():
+    from src.pseudonymize import _TermMatcher
+
+    m = _TermMatcher({"anna": "PERSON", "anna berg": "PERSON", "anna-lena": "PERSON"})
+    text = "Anna  Berg, Anna-Lena, Annas, Annabell"
+    assert [text[s.start:s.end] for s in m.spans(text)] == [
+        "Anna  Berg", "Anna-Lena", "Anna"
+    ]
+    assert m.search("x Anna's y") and not m.search("Annabell")
+
+
+def _contact_list(n):
+    syl = ["ba", "ke", "li", "mo", "nu", "ra", "se", "ti", "vo", "wa", "ze", "po"]
+
+    def word(i):
+        s, k = "", i + 12
+        while k:
+            s, k = s + syl[k % 12], k // 12
+        return s.capitalize()
+
+    parts, spans, pos = [], [], 0
+    for i in range(n):
+        name = f"{word(i)} {word(i + 50_000)}"
+        mail = f"{word(i).lower()}.{word(i + 50_000).lower()}@tog.de"
+        line = f"{name}, {mail}, Probe.\n"
+        spans.append(Span(pos, pos + len(name), "PERSON", "ner"))
+        ms = pos + line.index(mail)
+        spans.append(Span(ms, ms + len(mail), "EMAIL", "pattern"))
+        parts.append(line)
+        pos += len(line)
+    return "".join(parts), spans
+
+
+def test_many_distinct_findings_are_fast():
+    import time
+
+    text, spans = _contact_list(1_000)
+    assert 50_000 <= len(text) <= 70_000
+    t0 = time.perf_counter()
+    r = pseudonymize(text, spans, never)
+    elapsed = time.perf_counter() - t0
+    assert len(r.findings) == 2_000
+    assert "@tog.de" not in r.text
+    assert elapsed < 1.5, f"{elapsed:.2f} s"
