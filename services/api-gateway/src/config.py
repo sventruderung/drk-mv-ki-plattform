@@ -21,6 +21,8 @@ class Settings(BaseSettings):
 
     rag_service_url: str = "http://rag-service:8001"
     llm_service_url: str = "http://llm-service:8002"
+    # Datenschutzfilter (nur Docker-intern erreichbar, kein veröffentlichter Port)
+    privacy_service_url: str = "http://privacy-service:8010"
     admin_service_url: str = "http://admin-service:8003"
     content_service_url: str = "http://content-service:8005"
     connector_service_url: str = "http://connector-service:8004"

@@ -32,6 +32,15 @@ if [ ! -f .env ]; then
     fi
 fi
 
+# 2b. Datenschutzfilter-Schlüssel (auch für bestehende .env nachrüsten)
+if ! grep -q '^PRIVACY_HMAC_KEY=' .env; then
+    echo "PRIVACY_HMAC_KEY=$(gen_secret)" >> .env
+    echo "✅ PRIVACY_HMAC_KEY ergänzt."
+elif grep -q '^PRIVACY_HMAC_KEY=CHANGE_ME$' .env; then
+    sed -i "s|^PRIVACY_HMAC_KEY=.*|PRIVACY_HMAC_KEY=$(gen_secret)|" .env
+    echo "✅ PRIVACY_HMAC_KEY erzeugt."
+fi
+
 # 3. Branding-Datenverzeichnis befüllen (eigenes Logo via UI änderbar).
 # MUSS vor dem ersten compose up existieren — Docker legt fehlende
 # Datei-Mounts sonst als Verzeichnisse an und Open WebUI startet nicht.

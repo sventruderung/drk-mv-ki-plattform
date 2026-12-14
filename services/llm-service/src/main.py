@@ -1,3 +1,4 @@
+import json
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException
@@ -6,8 +7,10 @@ from pydantic import BaseModel
 
 from drk_shared.logging import configure_logging, get_logger
 
+from . import db, privacy_client, providers
 from .config import Settings
-from . import db, providers
+from .notice import MSG_TOO_LARGE, MSG_UNAVAILABLE
+from .privacy_stream import with_privacy
 
 settings = Settings()
 configure_logging(level=settings.log_level, service_name="llm-service")
@@ -33,6 +36,16 @@ class GenerateRequest(BaseModel):
     tenant_id: str
     conversation_id: str | None = None
     model: str | None = None
+    user_id: str | None = None
+
+
+def _message_response(text: str) -> StreamingResponse:
+    """Genau eine NDJSON-Zeile mit Hinweis (HTTP 200) — kein Anbieteraufruf."""
+
+    async def one_line():
+        yield (json.dumps({"response": text, "done": True}) + "\n").encode()
+
+    return StreamingResponse(one_line(), media_type="text/event-stream")
 
 
 @app.get("/api/v1/health")
@@ -73,10 +86,29 @@ async def generate(body: GenerateRequest) -> StreamingResponse:
                     detail=f"Kein API-Key für {provider} hinterlegt "
                     "(Verwaltungs-UI → Einstellungen).",
                 )
+            # Fail-closed: ohne Ergebnis des privacy-service kein Versand nach außen.
+            try:
+                result = await privacy_client.pseudonymize(
+                    settings.privacy_service_url,
+                    body.message,
+                    body.user_id or "",
+                    body.tenant_id,
+                )
+            except privacy_client.PrivacyTooLarge as exc:
+                logger.warning(
+                    "llm.privacy_too_large", provider=provider, max_chars=exc.max_chars
+                )
+                return _message_response(MSG_TOO_LARGE)
+            except privacy_client.PrivacyUnavailable as exc:
+                logger.warning("llm.privacy_unavailable", provider=provider, reason=str(exc))
+                return _message_response(MSG_UNAVAILABLE)
+            # COMPLIANCE: nur Anzahl und Anbieter loggen — nie Text oder Mapping.
+            logger.info("llm.privacy", provider=provider, count=len(result["findings"]))
             if provider == "anthropic":
-                stream = providers.stream_anthropic(body.message, model_id, api_key)
+                upstream = providers.stream_anthropic(result["text"], model_id, api_key)
             else:
-                stream = providers.stream_openai(body.message, model_id, api_key)
+                upstream = providers.stream_openai(result["text"], model_id, api_key)
+            stream = with_privacy(upstream, result, provider)
         case _:
             raise HTTPException(status_code=500, detail="Unbekannter Provider.")
 
