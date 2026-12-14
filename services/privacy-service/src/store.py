@@ -25,6 +25,7 @@ def _norm(term: str) -> str:
 
 def parse_settings(values: dict[str, str]) -> PrivacySettings:
     enabled = values.get("privacy_enabled", "true").strip().lower() != "false"
+    # Leere oder ungültige Liste = alle Kategorien (gleiche Regel wie api-gateway)
     cats = frozenset(
         c.strip().upper() for c in values.get("privacy_categories", "").split(",")
         if c.strip().upper() in CATEGORIES

@@ -95,14 +95,12 @@ def pick_items(items: list[dict], indices: list[int]) -> list[dict]:
 
 def parse_settings(raw: dict[str, str]) -> dict:
     """system_settings-Werte → Einstellungen. Fehlende Werte = sichere Standards
-    (Filter an, alle Kategorien, 200.000 Zeichen)."""
+    (Filter an, alle Kategorien, 200.000 Zeichen). Eine leere oder ungültige
+    Kategorienliste bedeutet „alle Kategorien“ (gleiche Regel wie im privacy-service)."""
     enabled = (raw.get("privacy_enabled") or "true").strip().lower() != "false"
-    cats_raw = raw.get("privacy_categories")
-    if cats_raw is None:
-        categories = list(CATEGORIES)
-    else:
-        wanted = {c.strip().upper() for c in cats_raw.split(",")}
-        categories = [c for c in CATEGORIES if c in wanted]
+    # Leere oder ungültige Liste = alle Kategorien (wie im privacy-service, store.py)
+    wanted = {c.strip().upper() for c in (raw.get("privacy_categories") or "").split(",")}
+    categories = [c for c in CATEGORIES if c in wanted] or list(CATEGORIES)
     try:
         max_chars = int(raw.get("privacy_max_chars") or DEFAULT_MAX_CHARS)
     except ValueError:

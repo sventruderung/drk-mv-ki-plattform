@@ -158,3 +158,9 @@ def test_pivot_stats_groups_by_month_newest_first():
         {"month": "2026-12-01", "values": {"_requests": 4, "PERSON": 3}},
         {"month": "2026-11-01", "values": {"_requests": 10}},
     ]
+
+
+@pytest.mark.parametrize("raw", ["", "  ", "UNBEKANNT", " , ,"])
+def test_parse_settings_empty_or_invalid_categories_mean_all(raw):
+    # gleiche Regel wie privacy-service (store.parse_settings): leer/ungültig = alle
+    assert parse_settings({"privacy_categories": raw})["categories"] == list(CATEGORIES)

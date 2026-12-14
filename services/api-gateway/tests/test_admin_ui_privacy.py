@@ -58,3 +58,11 @@ def test_report_mode_texts():
 
 def test_disable_warning():
     assert "Externe Modelle werden dann gesperrt" in HTML
+
+
+def test_save_rejects_empty_category_list():
+    # Leere Liste würde serverseitig als „alle Kategorien“ gelesen → UI verhindert sie
+    body = HTML[HTML.index("async function savePrivacySettings"):]
+    body = body[:body.index("\n}\n")]
+    assert "if (!categories.length)" in body
+    assert "mindestens eine Kategorie" in body

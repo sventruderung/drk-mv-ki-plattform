@@ -1,3 +1,5 @@
+import pytest
+
 from src.spans import CATEGORIES
 from src.store import name_hmac, parse_settings
 
@@ -15,6 +17,12 @@ def test_parse_settings_safe_defaults():
     assert s.enabled is True
     assert s.categories == frozenset(CATEGORIES)
     assert s.max_chars == 200000
+
+
+@pytest.mark.parametrize("raw", ["", "  ", "UNSINN", " , ,"])
+def test_parse_settings_empty_or_invalid_categories_mean_all(raw):
+    # gleiche Regel wie api-gateway (privacy_logic.parse_settings): leer/ungültig = alle
+    assert parse_settings({"privacy_categories": raw}).categories == frozenset(CATEGORIES)
 
 
 def test_hmac_normalizes_and_hides_name():
