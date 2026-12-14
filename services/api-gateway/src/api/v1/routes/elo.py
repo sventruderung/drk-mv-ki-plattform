@@ -189,7 +189,7 @@ async def elo_chat(body: EloChatRequest, request: Request) -> StreamingResponse:
             async with httpx.AsyncClient(timeout=300) as client:
                 tools, name_map = await _available_tools(client, connector, tenant_id)
                 if not tools:
-                    yield ("Für Ihren Kreisverband ist aktuell kein Dokumentensystem "
+                    yield ("Für Ihre Organisation ist aktuell kein Dokumentensystem "
                            "freigeschaltet.").encode()
                     return
 

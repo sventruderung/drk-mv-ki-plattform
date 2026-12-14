@@ -187,7 +187,7 @@
       <p class="muted" style="margin-top:10px">Der Nutzer muss das Passwort beim ersten Login ändern.</p>
     </div>
     <div class="card">
-      <h2>Nutzer dieses Kreisverbands</h2>
+      <h2>Nutzer</h2>
       <p class="muted" style="margin-bottom:12px">
         Bei aktiver LDAP/AD-Anbindung erscheinen Verzeichnis-Konten automatisch
         nach dem ersten Login (Quelle „AD"). Konto und Passwort werden dann im
@@ -205,7 +205,7 @@
         ⚠️ <strong>Externe Modelle</strong> (OpenAI, Anthropic) übertragen
         Nutzereingaben an Drittanbieter außerhalb dieser Plattform. Aktivierung
         nur nach Freigabe durch den Datenschutzbeauftragten! Die Wissensbasis
-        (RAG) und Social-Media-Texte nutzen immer das lokale Modell —
+        (RAG) nutzt immer das lokale Modell —
         Dokumenteninhalte verlassen das System nie.
       </div>
       <table><thead><tr><th>Modell</th><th>Anbieter</th><th>Installiert</th><th>Aktiv</th><th>Für alle Nutzer</th><th>Antwortmodell</th></tr></thead>
@@ -1130,8 +1130,6 @@ function addAction(container, id, target) {
 // Funktionale Rollen fest; ACL-Gruppen-Labels kommen dynamisch dazu (loadGroups)
 const ROLE_LABELS = {
   "kv-admin": "Administrator",
-  "content-editor": "Social-Media-Redaktion",
-  "content-approver": "Social-Media-Freigabe",
 };
 let assignableRoles = [], rolesUserId = null;
 
