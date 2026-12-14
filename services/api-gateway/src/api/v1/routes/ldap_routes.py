@@ -100,7 +100,8 @@ async def save_ldap(body: LdapConfig, request: Request):
     except httpx.HTTPError as e:
         raise HTTPException(status_code=502, detail=f"Keycloak nicht erreichbar: {type(e).__name__}")
     await audit(request, "ldap.save",
-                f"AD-Anbindung gespeichert: {body.connection_url} ({body.users_dn})")
+                f"AD-Anbindung gespeichert: {body.connection_url} "
+                f"({'; '.join(KeycloakAdmin.split_users_dns(body.users_dn))})")
     logger.info("ldap.saved", enabled=body.enabled)
     return {"id": comp_id, "saved": True}
 

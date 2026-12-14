@@ -57,7 +57,11 @@ services:
       KC_HTTP_RELATIVE_PATH: /auth
       KC_PROXY_HEADERS: xforwarded
       KC_HOSTNAME_STRICT: "false"
+      # Zusätzliche CA-Zertifikate (PEM), z.B. die Domain-CA für LDAPS zum AD.
+      # Ablage: data/keycloak-truststore/*.pem — leer = nur System-CAs.
+      KC_TRUSTSTORE_PATHS: /opt/keycloak/conf/truststores
     volumes:
+      - ./data/keycloak-truststore:/opt/keycloak/conf/truststores:ro
       - ./infra/keycloak/config:/opt/keycloak/data/import:ro
       - ./infra/keycloak/themes:/opt/keycloak/themes:ro
       # Login-Logo aus dem Branding-Datenverzeichnis (im UI änderbar,
