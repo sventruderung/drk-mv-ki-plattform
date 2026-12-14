@@ -349,6 +349,8 @@ class KeycloakAdmin:
                 "trustEmail": ["true"],
                 "pagination": ["true"],
                 "priority": [str(i)],
+                # Täglicher Vollabgleich mit dem AD (Sekunden); Keycloak plant ihn selbst.
+                "fullSyncPeriod": ["86400"],
             })
             if user_search_filter:
                 base_cfg["customUserSearchFilter"] = [user_search_filter]

@@ -92,6 +92,7 @@ def test_three_ous_create_three_providers():
                      ("ad-federation-2", "OU=NZ,DC=t", "1"),
                      ("ad-federation-3", "OU=Mail,DC=t", "2")]
     assert first == "new1"
+    assert all(c["config"]["fullSyncPeriod"] == ["86400"] for c in kc.comps.values())
     cfg = asyncio.run(kc.get_ldap_federation())
     assert cfg["usersDn"] == "OU=NB,DC=t\nOU=NZ,DC=t\nOU=Mail,DC=t"
     assert cfg["bindCredentialSet"] is True
