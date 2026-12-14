@@ -62,9 +62,21 @@ ON CONFLICT (id) DO NOTHING;
 -- COMPLIANCE: bleiben deaktiviert; Aktivierung nur bewusst durch kv-admin
 -- (DSB-Freigabe). Bestehende Zeilen werden NICHT verändert (DO NOTHING).
 INSERT INTO ai_models (id, provider, display_name, enabled, default_allowed) VALUES
-    ('claude-sonnet-5', 'anthropic', 'Claude Sonnet 5 – neuestes (extern!)', false, false),
-    ('gpt-5-nano', 'openai', 'GPT-5 Nano – günstigstes (OpenAI, extern!)', false, false)
+    ('claude-sonnet-5', 'anthropic', 'Claude Sonnet 5 – neuestes (extern!)', false, false)
 ON CONFLICT (id) DO NOTHING;
+
+-- ── OpenAI-Katalog Dezember 2026 ─────────────────────────────────────────────
+-- Neue Stufen nachziehen (deaktiviert, Aktivierung nur bewusst durch kv-admin).
+INSERT INTO ai_models (id, provider, display_name, enabled, default_allowed) VALUES
+    ('gpt-6.3-astra', 'openai', 'GPT-6.3 Astra – leistungsstärkstes (OpenAI, extern!)', false, false),
+    ('gpt-6.2-sol', 'openai', 'GPT-6.2 Sol – empfohlen (OpenAI, extern!)', false, false),
+    ('gpt-6-luna', 'openai', 'GPT-6 Luna – günstigstes (OpenAI, extern!)', false, false)
+ON CONFLICT (id) DO NOTHING;
+-- Abgelöste Einträge entfernen: gpt-5-mini/-nano bietet die API nicht mehr an,
+-- gpt-5.2 ist überholt. Nur wenn deaktiviert — ein bewusst aktiviertes Modell
+-- bleibt stehen, bis der Admin es selbst abschaltet.
+DELETE FROM ai_models
+WHERE id IN ('gpt-5.2', 'gpt-5-mini', 'gpt-5-nano') AND NOT enabled;
 
 -- ── Härtung: RLS auch für Tabellen-Eigentümer erzwingen ─────────────────────
 -- (Wirkt nur, wenn drk_app KEIN Superuser ist — siehe Hinweis im Runbook;

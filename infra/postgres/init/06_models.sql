@@ -26,10 +26,10 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON ai_models, user_model_access TO drk_app;
 INSERT INTO ai_models (id, provider, display_name, enabled, default_allowed) VALUES
     ('qwen3:32b',          'local',     'Qwen3 32B (lokal)',                                true,  true),
     ('mistral-small:24b',  'local',     'Mistral Small 24B (lokal)',                        false, false),
-    -- OpenAI: neuestes Flaggschiff + günstige Stufen
-    ('gpt-5.2',            'openai',    'GPT-5.2 – neuestes Flaggschiff (OpenAI, extern!)', false, false),
-    ('gpt-5-mini',         'openai',    'GPT-5 Mini – günstig (OpenAI, extern!)',           false, false),
-    ('gpt-5-nano',         'openai',    'GPT-5 Nano – günstigstes (OpenAI, extern!)',       false, false),
+    -- OpenAI (Stand 12/2026): leistungsstärkstes, empfohlenes, günstigstes
+    ('gpt-6.3-astra',      'openai',    'GPT-6.3 Astra – leistungsstärkstes (OpenAI, extern!)', false, false),
+    ('gpt-6.2-sol',        'openai',    'GPT-6.2 Sol – empfohlen (OpenAI, extern!)',            false, false),
+    ('gpt-6-luna',         'openai',    'GPT-6 Luna – günstigstes (OpenAI, extern!)',           false, false),
     -- Anthropic: leistungsstärkstes, neuestes ausgewogenes, günstigstes
     ('claude-opus-4-8',    'anthropic', 'Claude Opus 4.8 – leistungsstärkstes (extern!)',   false, false),
     ('claude-sonnet-5',    'anthropic', 'Claude Sonnet 5 – neuestes (extern!)',             false, false),
