@@ -58,6 +58,7 @@ def test_street_address():
         "wohnhaft Friedrich-Engels-Ring 12, 17033 Neubrandenburg"
     )
     assert ("Lindenstraße 4a", "ADRESSE") in found("in der Lindenstraße 4a")
+    assert ("Hauptstr. 7", "ADRESSE") in found("(Hauptstr. 7)")
 
 
 def test_birth_date_only_with_context():
@@ -183,6 +184,11 @@ _ADVERSARIAL = {
     "weg": "Aweg " * (_N // 5),
     "DE": "DE12 " * (_N // 5),
     "words": "Mitglied der " * (_N // 13),
+    # Straße: früher quadratisch (Lazy-Präfix ab jedem Großbuchstaben)
+    "A.": "A." * 100_000,
+    "A-": "A-" * 100_000,
+    "Straße": "Straße " * 30_000,
+    "Aweg.": "Aweg." * (_N // 5),
 }
 
 

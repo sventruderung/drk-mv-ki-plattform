@@ -21,8 +21,10 @@ _PHONE = re.compile(
 _SVNR = re.compile(r"\b\d{2}\s?\d{6}\s?[A-Z]\s?\d{3}\b")
 _TAX_ID = re.compile(r"\b\d{2}\s?\d{3}\s?\d{3}\s?\d{3}\b")
 _PERSONNEL = re.compile(r"(?i:Personalnummer|Personal-Nr\.?|PNr\.?)[:\s]+([A-Z0-9-]{3,})")
+# Linear: Start nur am Anfang eines Wortlaufs (Lookbehind) und begrenztes Präfix,
+# sonst quadratisch bei Eingaben wie "A." * N (jedes "A" wäre ein Startpunkt).
 _STREET = re.compile(
-    r"\b[A-ZÄÖÜ][\wäöüß.-]*?"
+    r"(?<![\wäöüß.-])[A-ZÄÖÜ][\wäöüß.-]{0,40}?"
     r"(?i:straße|strasse|str\.|weg|platz|allee|ring|gasse|damm|ufer|chaussee)"
     r"\s+\d{1,4}\s?[a-zA-Z]?\b"
 )
