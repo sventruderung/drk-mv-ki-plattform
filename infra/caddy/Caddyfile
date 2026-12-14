@@ -36,8 +36,10 @@ https:// {
 		reverse_proxy api-gateway:8000
 	}
 
-	# Keycloak unter /auth
-	handle /auth* {
+	# Keycloak unter /auth/ (mit Schrägstrich!). Open WebUI nutzt die Seite /auth
+	# selbst: nach dem Login leitet es auf /auth#token=… weiter. Mit /auth* landete
+	# diese Weiterleitung bei Keycloak (Admin-Konsole statt Chat).
+	handle /auth/* {
 		reverse_proxy keycloak:8080
 	}
 
