@@ -5,6 +5,7 @@ aktivieren und dem Service-Account die Rollen 'view-users' und 'manage-users'
 (Client realm-management) zuweisen — steht in der Pilot-Checkliste B.
 """
 
+import re
 import time
 
 import httpx
@@ -215,40 +216,74 @@ class KeycloakAdmin:
 
     LDAP_NAME = "ad-federation"
     LDAP_TYPE = "org.keycloak.storage.UserStorageProvider"
+    MASK = "**********"
 
-    async def _raw_ldap_component(self) -> dict | None:
+    @staticmethod
+    def split_users_dns(users_dn: str) -> list[str]:
+        """Mehrere Basis-DNs: eine pro Zeile (oder durch ';' getrennt), Reihenfolge
+        bleibt, Leerzeilen und Dubletten entfallen."""
+        out: list[str] = []
+        for part in re.split(r"[\n;]", users_dn or ""):
+            dn = part.strip()
+            if dn and dn.lower() not in (d.lower() for d in out):
+                out.append(dn)
+        return out
+
+    def _component_name(self, index: int) -> str:
+        return self.LDAP_NAME if index == 0 else f"{self.LDAP_NAME}-{index + 1}"
+
+    async def _ldap_components(self) -> list[dict]:
+        """Alle eigenen AD-Provider, sortiert: ad-federation, ad-federation-2, …
+
+        Je Basis-DN legt die Plattform einen eigenen Keycloak-LDAP-Provider an
+        (gleiche Verbindung, gleiches Dienstkonto), weil ein Provider nur eine
+        Suchbasis kennt."""
         resp = await self._request(
             "GET", f"/components?type={self.LDAP_TYPE}&parent={await self._realm_id()}"
         )
         resp.raise_for_status()
+        found: dict[int, dict] = {}
         for c in resp.json():
-            if c.get("providerId") == "ldap" and c.get("name") == self.LDAP_NAME:
-                return c
-        return None
+            name = c.get("name") or ""
+            if c.get("providerId") != "ldap":
+                continue
+            if name == self.LDAP_NAME:
+                found[0] = c
+            elif name.startswith(self.LDAP_NAME + "-") and name[len(self.LDAP_NAME) + 1:].isdigit():
+                found[int(name[len(self.LDAP_NAME) + 1:]) - 1] = c
+        return [found[k] for k in sorted(found)]
+
+    async def _raw_ldap_component(self) -> dict | None:
+        comps = await self._ldap_components()
+        return comps[0] if comps else None
 
     async def get_ldap_federation(self) -> dict | None:
-        """Aktuelle AD-Konfiguration (ohne Passwort) oder None."""
-        comp = await self._raw_ldap_component()
-        if not comp:
-            return None
-        cfg = comp.get("config", {})
+        """Aktuelle AD-Konfiguration (ohne Passwort) oder None.
 
-        def first(key: str, default: str = "") -> str:
-            v = cfg.get(key)
+        usersDn enthält alle Basis-DNs, eine pro Zeile."""
+        comps = await self._ldap_components()
+        if not comps:
+            return None
+        cfg = comps[0].get("config", {})
+
+        def first(c: dict, key: str, default: str = "") -> str:
+            v = c.get(key)
             return v[0] if v else default
 
         return {
-            "id": comp["id"],
-            "enabled": first("enabled", "true") == "true",
-            "connectionUrl": first("connectionUrl"),
-            "bindDn": first("bindDn"),
-            "usersDn": first("usersDn"),
-            "usernameLDAPAttribute": first("usernameLDAPAttribute", "sAMAccountName"),
-            "userObjectClasses": first("userObjectClasses"),
-            "customUserSearchFilter": first("customUserSearchFilter"),
+            "id": comps[0]["id"],
+            "enabled": first(cfg, "enabled", "true") == "true",
+            "connectionUrl": first(cfg, "connectionUrl"),
+            "bindDn": first(cfg, "bindDn"),
+            "usersDn": "\n".join(first(c.get("config", {}), "usersDn") for c in comps),
+            "usernameLDAPAttribute": first(cfg, "usernameLDAPAttribute", "sAMAccountName"),
+            "userObjectClasses": first(cfg, "userObjectClasses"),
+            "customUserSearchFilter": first(cfg, "customUserSearchFilter"),
             # Keycloak maskiert das Passwort beim Lesen — wir geben es nie zurück,
             # melden nur, OB eines hinterlegt ist.
-            "bindCredentialSet": bool(cfg.get("bindCredential")),
+            "bindCredentialSet": all(
+                bool(c.get("config", {}).get("bindCredential")) for c in comps
+            ),
         }
 
     async def save_ldap_federation(
@@ -256,72 +291,89 @@ class KeycloakAdmin:
         bind_credential: str | None, users_dn: str, username_attr: str,
         user_object_classes: str, user_search_filter: str,
     ) -> str:
-        """AD-Federation anlegen oder aktualisieren. Gibt die Component-ID zurück.
+        """AD-Federation anlegen oder aktualisieren: ein Provider je Basis-DN.
+        Gibt die Component-ID des ersten Providers zurück.
 
         bind_credential=None bei Updates lässt das hinterlegte Passwort unangetastet.
+        Überzählige Provider (Basis-DN entfernt) werden gelöscht.
         """
-        existing = await self._raw_ldap_component()
-        base_cfg: dict[str, list[str]] = dict(existing.get("config", {})) if existing else {}
-        # Keycloak liefert das Bind-Passwort beim Lesen maskiert ("**********").
-        # Diesen maskierten Wert NIE blind zurückschreiben — sonst wird das echte
-        # Passwort durch die Maske ersetzt. Wir setzen bindCredential unten gezielt.
-        base_cfg.pop("bindCredential", None)
+        dns = self.split_users_dns(users_dn)
+        if not dns:
+            raise KeycloakAdminError(422, "Mindestens ein Benutzer-Basis-DN ist nötig.")
+        existing = await self._ldap_components()
+        if not bind_credential and len(dns) > len(existing):
+            raise KeycloakAdminError(
+                422,
+                "Für eine neue Suchbasis bitte das Bind-Passwort erneut eingeben.",
+            )
+        realm_id = await self._realm_id()
+        first_id = ""
+        for i, dn in enumerate(dns):
+            current = existing[i] if i < len(existing) else None
+            base_cfg: dict[str, list[str]] = dict(current.get("config", {})) if current else {}
+            # Keycloak liefert das Bind-Passwort beim Lesen maskiert ("**********").
+            # Diesen maskierten Wert NIE blind zurückschreiben — wir setzen ihn unten gezielt.
+            base_cfg.pop("bindCredential", None)
+            base_cfg.update({
+                "enabled": ["true" if enabled else "false"],
+                "vendor": ["ad"],
+                "connectionUrl": [connection_url],
+                "bindDn": [bind_dn],
+                "usersDn": [dn],
+                "usernameLDAPAttribute": [username_attr or "sAMAccountName"],
+                "rdnLDAPAttribute": ["cn"],
+                "uuidLDAPAttribute": ["objectGUID"],
+                "userObjectClasses": [
+                    user_object_classes or "person, organizationalPerson, user"
+                ],
+                "editMode": ["READ_ONLY"],
+                "importEnabled": ["true"],
+                "syncRegistrations": ["false"],
+                "searchScope": ["2"],
+                "trustEmail": ["true"],
+                "pagination": ["true"],
+                "priority": [str(i)],
+            })
+            if user_search_filter:
+                base_cfg["customUserSearchFilter"] = [user_search_filter]
+            else:
+                base_cfg.pop("customUserSearchFilter", None)
+            # Neues Passwort -> übernehmen. Sonst Keycloaks Maske zurücksenden;
+            # Keycloak erkennt sie und lässt das gespeicherte Passwort unverändert.
+            if bind_credential:
+                base_cfg["bindCredential"] = [bind_credential]
+            elif current:
+                base_cfg["bindCredential"] = [self.MASK]
 
-        base_cfg.update({
-            "enabled": ["true" if enabled else "false"],
-            "vendor": ["ad"],
-            "connectionUrl": [connection_url],
-            "bindDn": [bind_dn],
-            "usersDn": [users_dn],
-            "usernameLDAPAttribute": [username_attr or "sAMAccountName"],
-            "rdnLDAPAttribute": ["cn"],
-            "uuidLDAPAttribute": ["objectGUID"],
-            "userObjectClasses": [
-                user_object_classes or "person, organizationalPerson, user"
-            ],
-            "editMode": ["READ_ONLY"],
-            "importEnabled": ["true"],
-            "syncRegistrations": ["false"],
-            "searchScope": ["2"],
-            "trustEmail": ["true"],
-            "pagination": ["true"],
-        })
-        if user_search_filter:
-            base_cfg["customUserSearchFilter"] = [user_search_filter]
-        else:
-            base_cfg.pop("customUserSearchFilter", None)
-        # Neues Passwort gesetzt -> übernehmen. Kein neues Passwort bei bestehender
-        # Anbindung -> Keycloaks Maske zurücksenden; Keycloak erkennt sie und lässt
-        # das gespeicherte Passwort unverändert (so wird es nie versehentlich gelöscht).
-        if bind_credential:
-            base_cfg["bindCredential"] = [bind_credential]
-        elif existing:
-            base_cfg["bindCredential"] = ["**********"]
-
-        body = {
-            "name": self.LDAP_NAME,
-            "providerId": "ldap",
-            "providerType": self.LDAP_TYPE,
-            "parentId": await self._realm_id(),
-            "config": base_cfg,
-        }
-        if existing:
-            body["id"] = existing["id"]
-            (await self._request(
-                "PUT", f"/components/{existing['id']}", json=body
-            )).raise_for_status()
-            return existing["id"]
-        resp = await self._request("POST", "/components", json=body)
-        if resp.status_code not in (201, 204):
-            resp.raise_for_status()
-        return resp.headers["Location"].rsplit("/", 1)[-1]
+            body = {
+                "name": self._component_name(i),
+                "providerId": "ldap",
+                "providerType": self.LDAP_TYPE,
+                "parentId": realm_id,
+                "config": base_cfg,
+            }
+            if current:
+                body["id"] = current["id"]
+                (await self._request(
+                    "PUT", f"/components/{current['id']}", json=body
+                )).raise_for_status()
+                comp_id = current["id"]
+            else:
+                resp = await self._request("POST", "/components", json=body)
+                if resp.status_code not in (201, 204):
+                    resp.raise_for_status()
+                comp_id = resp.headers["Location"].rsplit("/", 1)[-1]
+            if i == 0:
+                first_id = comp_id
+        for extra in existing[len(dns):]:
+            (await self._request("DELETE", f"/components/{extra['id']}")).raise_for_status()
+        return first_id
 
     async def delete_ldap_federation(self) -> bool:
-        comp = await self._raw_ldap_component()
-        if not comp:
-            return False
-        (await self._request("DELETE", f"/components/{comp['id']}")).raise_for_status()
-        return True
+        comps = await self._ldap_components()
+        for comp in comps:
+            (await self._request("DELETE", f"/components/{comp['id']}")).raise_for_status()
+        return bool(comps)
 
     async def test_ldap_connection(
         self, *, connection_url: str, bind_dn: str, bind_credential: str | None,
@@ -337,12 +389,18 @@ class KeycloakAdmin:
             "action": action,
             "connectionUrl": connection_url,
             "bindDn": bind_dn,
-            "bindCredential": bind_credential or "**********",
+            "bindCredential": bind_credential or self.MASK,
             "useTruststoreSpi": "ldapsOnly",
             "connectionTimeout": "10000",
             "startTls": "false",
             "authType": "simple" if bind_dn else "none",
         }
+        if not bind_credential:
+            # Maske nur zusammen mit der Component-ID: dann nimmt Keycloak das
+            # gespeicherte Passwort.
+            comp = await self._raw_ldap_component()
+            if comp:
+                payload["componentId"] = comp["id"]
         resp = await self._request(
             "POST", "/testLDAPConnection", json=payload
         )
@@ -356,25 +414,31 @@ class KeycloakAdmin:
             raise KeycloakAdminError(resp.status_code, detail)
 
     async def sync_ldap_federation(self) -> dict:
-        """Vollsynchronisation der AD-Nutzer anstoßen. Gibt Keycloaks Ergebnis zurück."""
-        comp = await self._raw_ldap_component()
-        if not comp:
+        """Vollsynchronisation aller AD-Provider anstoßen; Zähler werden summiert."""
+        comps = await self._ldap_components()
+        if not comps:
             raise KeycloakAdminError(404, "Keine AD-Anbindung konfiguriert.")
-        resp = await self._request(
-            "POST",
-            f"/user-storage/{comp['id']}/sync?action=triggerFullSync",
-        )
-        if resp.status_code >= 400:
-            # Echte Keycloak-Meldung durchreichen statt sie hinter dem
-            # Exception-Typ zu verstecken.
-            detail = f"Keycloak meldete HTTP {resp.status_code}"
-            try:
-                body = resp.json()
-                kc_msg = (body.get("errorMessage") or body.get("error_description")
-                          or body.get("error"))
-            except Exception:
-                kc_msg = (resp.text or "").strip()[:300]
-            if kc_msg:
-                detail += f": {kc_msg}"
-            raise KeycloakAdminError(resp.status_code, detail)
-        return resp.json() if resp.content else {"status": "gestartet"}
+        total = {"added": 0, "updated": 0, "removed": 0, "failed": 0}
+        for comp in comps:
+            resp = await self._request(
+                "POST",
+                f"/user-storage/{comp['id']}/sync?action=triggerFullSync",
+            )
+            if resp.status_code >= 400:
+                # Echte Keycloak-Meldung durchreichen statt sie hinter dem
+                # Exception-Typ zu verstecken.
+                detail = f"Keycloak meldete HTTP {resp.status_code}"
+                try:
+                    body = resp.json()
+                    kc_msg = (body.get("errorMessage") or body.get("error_description")
+                              or body.get("error"))
+                except Exception:
+                    kc_msg = (resp.text or "").strip()[:300]
+                if kc_msg:
+                    detail += f": {kc_msg}"
+                raise KeycloakAdminError(resp.status_code, detail)
+            result = resp.json() if resp.content else {}
+            for key in total:
+                total[key] += int(result.get(key, 0) or 0)
+        total["status"] = f"{len(comps)} Suchbasis(en) synchronisiert"
+        return total

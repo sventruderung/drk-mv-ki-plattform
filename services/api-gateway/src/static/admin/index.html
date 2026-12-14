@@ -396,8 +396,9 @@
           <input type="text" id="ldap-binddn" placeholder="CN=svc-keycloak,OU=Dienste,DC=meine-domaene,DC=local"></label>
         <label class="fld"><span>Bind-Passwort</span>
           <input type="password" id="ldap-bindpw" placeholder="(unverändert lassen = leer)" autocomplete="new-password"></label>
-        <label class="fld"><span>Benutzer-Basis-DN</span>
-          <input type="text" id="ldap-usersdn" placeholder="OU=Benutzer,DC=meine-domaene,DC=local"></label>
+        <label class="fld"><span>Benutzer-Basis-DN (eine OU pro Zeile)</span>
+          <textarea id="ldap-usersdn" rows="3" style="font:inherit; padding:8px; resize:vertical"
+            placeholder="OU=Verwaltung,DC=meine-domaene,DC=local&#10;OU=Standort2,DC=meine-domaene,DC=local"></textarea></label>
         <details style="margin-top:2px">
           <summary class="muted" style="cursor:pointer">Erweitert</summary>
           <label class="fld" style="margin-top:8px"><span>Benutzername-Attribut</span>
@@ -1336,7 +1337,7 @@ document.getElementById("ldap-sync").onclick = async () => {
   ldapStatus("Synchronisiere AD-Nutzer …", false);
   try {
     const r = await api("/api/v1/settings/ldap/sync", { method: "POST" });
-    ldapStatus(`✅ Synchronisiert: ${r.added} neu, ${r.updated} aktualisiert.`, false);
+    ldapStatus(`✅ Synchronisiert: ${r.added} neu, ${r.updated} aktualisiert${r.failed ? `, ${r.failed} fehlgeschlagen` : ""}.`, false);
     loadUsers(); loadAudit();
   } catch (e) { ldapStatus("❌ Synchronisation fehlgeschlagen: " + esc(e.message), true); }
 };
