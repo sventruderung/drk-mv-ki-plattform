@@ -47,6 +47,18 @@ def check_privacy_service() -> bool:
     return proc.returncode == 0
 
 
+def privacy_service_state() -> str:
+    """Container-Zustand laut docker compose (running, restarting, exited …); "" = fehlt."""
+    try:
+        proc = subprocess.run(
+            ["docker", "compose", "ps", "-a", "--format", "{{.State}}", "privacy-service"],
+            cwd=REPO_DIR, capture_output=True, text=True, timeout=30,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+    return proc.stdout.strip()
+
+
 def main() -> None:
     failures = 0
     for name, url in CHECKS:
@@ -66,6 +78,10 @@ def main() -> None:
     else:
         print("❌ Privacy-Service: nicht gesund — externe Modelle sind gesperrt "
               "(docker compose logs privacy-service)")
+        if privacy_service_state() != "running":
+            print("   Hinweis: Der Container läuft nicht oder startet ständig neu. Häufigste "
+                  "Ursache: PRIVACY_HMAC_KEY fehlt in .env oder ist zu kurz (mind. 32 Zeichen, "
+                  "erzeugen mit: openssl rand -hex 32).")
         failures += 1
 
     # Modelle vorhanden?
