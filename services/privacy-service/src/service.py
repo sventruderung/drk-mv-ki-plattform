@@ -48,7 +48,9 @@ async def process(text: str, user_id: str, deps: Deps) -> dict:
         raise TooLarge(cfg.max_chars)
 
     t0 = time.perf_counter()
-    spans = find_patterns(text, set(cfg.categories))
+    # CPU-lastige Schritte außerhalb der Event-Loop → /health und andere Anfragen
+    # bleiben auch bei großen Texten erreichbar
+    spans = await asyncio.to_thread(find_patterns, text, set(cfg.categories))
     spans += await asyncio.to_thread(deps.detector.detect, text, set(cfg.categories))
     spans = union_spans(spans)
 
@@ -69,7 +71,7 @@ async def process(text: str, user_id: str, deps: Deps) -> dict:
         n = _norm(term)
         return n in active or (category == "PERSON" and n in public)
 
-    result = pseudonymize(text, spans, is_allowed)
+    result = await asyncio.to_thread(pseudonymize, text, spans, is_allowed)
 
     counts: dict[str, int] = {}
     for f in result.findings:

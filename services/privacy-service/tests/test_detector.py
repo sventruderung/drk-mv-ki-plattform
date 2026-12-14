@@ -58,3 +58,33 @@ def test_labels_cover_spec_categories():
     assert set(LABELS.values()) == {
         "PERSON", "ADRESSE", "GESUNDHEIT", "SENSIBEL", "DATUM", "KENNUNG"
     }
+
+
+def test_concurrent_detect_calls_do_not_overlap():
+    import threading
+    import time
+
+    class SlowModel:
+        def __init__(self):
+            self.active = 0
+            self.max_active = 0
+            self.guard = threading.Lock()
+
+        def inference(self, texts, labels, threshold, batch_size):
+            with self.guard:
+                self.active += 1
+                self.max_active = max(self.max_active, self.active)
+            time.sleep(0.05)
+            with self.guard:
+                self.active -= 1
+            return [[] for _ in texts]
+
+    model = SlowModel()
+    det = GlinerDetector("x", model=model)
+    threads = [threading.Thread(target=det.detect, args=("Jana kommt.", {"PERSON"}))
+               for _ in range(6)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert model.max_active == 1

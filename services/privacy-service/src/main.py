@@ -52,8 +52,42 @@ async def lifespan(app: FastAPI):
     await pool.close()
 
 
+class CatchAllErrors:
+    """Unerwartete Fehler → 500 {"detail": "internal_error"}.
+
+    COMPLIANCE: Fehlermeldungen und Tracebacks können Ausschnitte des Textes enthalten,
+    deshalb wird nur der Name der Fehlerklasse geloggt. Als ASGI-Middleware statt
+    exception_handler(Exception), weil Starlette den Fehler dort nach der Antwort
+    erneut auslöst und der Server dann den vollständigen Traceback loggt.
+    """
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        started = False
+
+        async def tracking_send(message):
+            nonlocal started
+            if message["type"] == "http.response.start":
+                started = True
+            await send(message)
+
+        try:
+            await self.app(scope, receive, tracking_send)
+        except Exception as e:  # noqa: BLE001 – bewusst alles abfangen
+            logger.error("privacy.unhandled_error", error=type(e).__name__)
+            if not started:
+                response = JSONResponse(status_code=500, content={"detail": "internal_error"})
+                await response(scope, receive, send)
+
+
 app = FastAPI(title="KI-Plattform — Privacy Service", version="0.1.0", lifespan=lifespan)
 app.state.ready = False
+app.add_middleware(CatchAllErrors)
 
 
 class PseudoRequest(BaseModel):
@@ -88,6 +122,8 @@ async def pseudonymize_endpoint(body: PseudoRequest):
 
 @app.get("/report/{token}")
 async def report(token: str, user_id: str = Query(pattern=r"\S")):
+    if not app.state.ready:
+        return JSONResponse(status_code=503, content={"detail": "not_ready"})
     items = app.state.deps.reports.get(token, user_id)
     if items is None:
         raise HTTPException(status_code=404, detail="Meldung abgelaufen oder unbekannt.")

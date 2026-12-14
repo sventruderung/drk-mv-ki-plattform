@@ -62,3 +62,34 @@ async def test_empty_user_id_is_rejected(client):
     assert r.status_code == 422
     r = await client.get("/report/abc", params={"user_id": ""})
     assert r.status_code == 422
+
+
+async def test_report_not_ready(client):
+    app.state.ready = False
+    try:
+        r = await client.get("/report/abc", params={"user_id": "u1"})
+        assert r.status_code == 503 and r.json() == {"detail": "not_ready"}
+    finally:
+        app.state.ready = True
+
+
+async def test_unexpected_error_returns_500_and_logs_only_class_name(client, monkeypatch):
+    import src.main as main_mod
+    from src import service
+
+    logged = []
+
+    class RecLogger:
+        def error(self, event, **kw):
+            logged.append((event, kw))
+
+    async def boom(text, user_id, deps):
+        raise RuntimeError(f"geheim: {text}")
+
+    monkeypatch.setattr(main_mod, "logger", RecLogger())
+    monkeypatch.setattr(service, "process", boom)
+    r = await client.post("/pseudonymize", json={"text": "Anna Berg fehlt", "user_id": "u1",
+                                                  "tenant_id": "t"})
+    assert r.status_code == 500 and r.json() == {"detail": "internal_error"}
+    assert logged == [("privacy.unhandled_error", {"error": "RuntimeError"})]
+    assert "Anna" not in repr(logged)

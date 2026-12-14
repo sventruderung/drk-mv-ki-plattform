@@ -124,3 +124,26 @@ async def test_partly_overlapping_detected_spans_leave_no_cleartext():
     r = await process("Maria Anna Schmidt-Lange kam.", "u1", d)
     assert "Maria" not in r["text"] and "Schmidt" not in r["text"]
     assert r["text"] == "[PERSON_1] kam."
+
+
+async def test_cpu_heavy_steps_run_off_the_event_loop(monkeypatch):
+    import threading
+
+    import src.service as svc
+
+    main_thread = threading.get_ident()
+    threads = {}
+
+    def wrap(name, fn):
+        def inner(*a, **kw):
+            threads[name] = threading.get_ident()
+            return fn(*a, **kw)
+        return inner
+
+    monkeypatch.setattr(svc, "find_patterns", wrap("patterns", svc.find_patterns))
+    monkeypatch.setattr(svc, "pseudonymize", wrap("pseudonymize", svc.pseudonymize))
+    d = deps(FakeStore(), ["Jana Wiesenthal"])
+    d.detector.detect = wrap("detect", d.detector.detect)
+    await process("Jana Wiesenthal, jana@tog.de", "u1", d)
+    assert set(threads) == {"patterns", "pseudonymize", "detect"}
+    assert main_thread not in threads.values()

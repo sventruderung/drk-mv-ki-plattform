@@ -3,6 +3,8 @@
 torch/gliner werden erst in load() importiert, damit Tests ohne GPU laufen.
 """
 
+import threading
+
 from .spans import Span
 
 LABELS: dict[str, str] = {
@@ -51,6 +53,9 @@ class GlinerDetector:
         self.chunk_chars = chunk_chars
         self._model = model
         self.device = "fake" if model is not None else None
+        # GLiNER/torch ist nicht für parallele Inferenz auf demselben Modell gedacht;
+        # detect() läuft per asyncio.to_thread in mehreren Threads → serialisieren.
+        self._lock = threading.Lock()
 
     def load(self) -> None:
         import torch
@@ -63,6 +68,10 @@ class GlinerDetector:
         self._predict(["Aufwärmen mit Max Mustermann."], ["person"])
 
     def _predict(self, texts: list[str], labels: list[str]) -> list[list[dict]]:
+        with self._lock:
+            return self._predict_unlocked(texts, labels)
+
+    def _predict_unlocked(self, texts: list[str], labels: list[str]) -> list[list[dict]]:
         if hasattr(self._model, "inference"):
             return self._model.inference(texts, labels, threshold=self.threshold, batch_size=16)
         return self._model.batch_predict_entities(texts, labels, threshold=self.threshold)
