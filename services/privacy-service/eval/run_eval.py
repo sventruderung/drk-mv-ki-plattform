@@ -58,6 +58,8 @@ def main() -> int:
     recall = hits / total
     base = " ".join(c["text"] for c in [*CASES, *HOLDOUT])
     doc = (base + " ") * (60_000 // len(base) + 1)
+    # Aufwärmen (CUDA-Kernel, Speicher), damit die Messung dem laufenden Dienst entspricht
+    det.detect(doc[:60_000], ALL)
     t = time.perf_counter()
     merge_spans(find_patterns(doc[:60_000], ALL) + det.detect(doc[:60_000], ALL))
     secs = time.perf_counter() - t
